@@ -9,12 +9,8 @@ library(grid)
 
 # ---- Fitting the app's plots onto a sheet -------------------------------------
 
-#' Shrink a plot's drawn text and points by a factor
-#'
-#' The app's plots are sized for a 620px panel, and ggplot text is in absolute
-#' points, so the same plot dropped into a 3-inch box keeps 13pt type and 5pt
-#' dots and crowds itself out. This scales the layers' own sizes; the theme is
-#' scaled by the caller with theme(), since that part is a plain override.
+#' Scale a plot's layer text and points by `k`. ggplot sizes are absolute, so the
+#' app's plots are too big for the sheet's boxes. Callers scale the theme.
 shrink_layers <- function(p, k) {
   p$layers <- lapply(p$layers, function(l) {
     if (!is.null(l$aes_params$size)) l$aes_params$size <- l$aes_params$size * k
@@ -26,18 +22,11 @@ shrink_layers <- function(p, k) {
 }
 
 
-#' Release point, pitcher's view, one small dot per pitch
-#'
-#' Pitcher's view, standing behind the mound: first base on the left, third on
-#' the right, the way TruMedia draws it. That puts a righty's release on the
-#' same side as his arm-side run on the movement chart beside it. It is also
-#' the characteristics table's convention: x is -release_pos_x, exactly the
-#' REL SIDE column (positive toward third, see arsenal_table()), so the axis
-#' and the table agree in sign.
-#'
+#' Release point from the pitcher's view, one dot per pitch: first base left, third
+#' base right. x is -release_pos_x, matching the REL SIDE column.
 plot_release <- function(df, hide = character()) {
   pitch_order <- setdiff(levels(df$pitch_type), hide)
-  # Every pitch, drawn small: the spread is the read. Most-used type first, so rare pitches land on top.
+  # Most-used type first, so rare pitches land on top
   df <- filter(df, pitch_type %in% pitch_order, !is.na(release_pos_x), !is.na(release_pos_z)) |>
     mutate(rel_side = -release_pos_x,
            pitch_type = factor(as.character(pitch_type), levels = pitch_order)) |>
@@ -63,13 +52,9 @@ plot_release <- function(df, hide = character()) {
 
 # ---- Tables, drawn with grid --------------------------------------------------
 
-#' Draw a table into the current viewport
-#'
-#' `cells` is the frame of display strings, one column per table column.
-#' `fill` and `col` are matrices of the same shape, or NULL for white and
-#' near-black. The first column is the pitch code and takes its pitch colour
-#' as the app's tables do. Column widths are relative weights and fill the
-#' viewport's width; row height is fixed so a short arsenal does not stretch.
+#' Draw a table into the current viewport. `cells` holds display strings, pitch code
+#' first; `fill` and `col` are matrices of the same shape, or NULL. `widths` are
+#' relative. Row height is fixed so a short arsenal doesn't stretch.
 grid_table <- function(cells, header, widths = rep(1, ncol(cells)),
                        fill = NULL, col = NULL, bold = NULL,
                        row_h = unit(0.17, "in"), fontsize = 7,
@@ -83,7 +68,7 @@ grid_table <- function(cells, header, widths = rep(1, ncol(cells)),
   pt <- as.character(cells[[1]])
 
   top <- unit(1, "npc")
-  # Optional spanning labels over runs of columns, list(label = c(from, to)).
+  # Optional labels spanning columns: list(label = c(from, to))
   if (!is.null(group_header)) {
     for (nm in names(group_header)) {
       r <- group_header[[nm]]
@@ -96,7 +81,7 @@ grid_table <- function(cells, header, widths = rep(1, ncol(cells)),
     top <- top - row_h
   }
 
-  # Header band, ruled top and bottom in black like the app's gt chassis.
+  # Header band
   grid.rect(x = unit(0, "npc"), y = top, width = unit(1, "npc"), height = row_h,
             just = c("left", "top"), gp = gpar(fill = "gray95", col = NA))
   grid.lines(unit(c(0, 1), "npc"), unit.c(top, top), gp = gpar(lwd = 1.2))
@@ -123,15 +108,11 @@ grid_table <- function(cells, header, widths = rep(1, ncol(cells)),
 }
 
 
-#' The characteristics table as display strings, with its league fills
-#'
-#' One row per pitch, traits then results, the same two column lists the
-#' Characteristics tab splits on. `tbl` is arsenal_table() output and `ref` is
-#' resolve_table() over that same frame, so every fill here is the fill on the
-#' tab. Of the markers, only a thin cell's own denominator is kept; see below.
+#' The characteristics table as display strings with league fills, one row per pitch.
+#' `tbl` is arsenal_table() output and `ref` is resolve_table() on the same frame.
 report_chars <- function(tbl, ref) {
   fmt <- function(x, d, pct = FALSE, plus = FALSE) {
-    # Rounded first so -0.04 prints +0.0 rather than a signed zero.
+    # + 0 turns -0 into 0, so -0.04 prints +0.0
     x <- round(x, d) + 0
     s <- formatC(x, format = "f", digits = d, flag = if (plus) "+" else "")
     s[is.na(x)] <- "–"
@@ -203,14 +184,12 @@ report_chars <- function(tbl, ref) {
 #' tbl, ref arsenal_table() and resolve_table() for the same d and hand
 #' meta     list(name, dates, data_through)
 report_pdf <- function(path, d, hand, hide, tbl, ref, meta) {
-  # Plain pdf(), not cairo_pdf(): capabilities("cairo") reports TRUE on a Mac
-  # without XQuartz and the device then fails to load. The cost is Latin-1
-  # text, so the sheet uses "-" where the app's tables use an en dash.
+  # pdf(), not cairo_pdf(), which fails on a Mac without XQuartz. pdf() is Latin-1
+  # only, so avoid characters outside it.
   grDevices::pdf(path, width = 11, height = 8.5, useDingbats = FALSE)
   on.exit(grDevices::dev.off(), add = TRUE)
   grid.newpage()
-  # Opaque, so a viewer that composites on black (Preview's thumbnails, sips)
-  # does not swallow the heat maps' black strip labels.
+  # White background: some viewers show a transparent page as black
   grid.rect(gp = gpar(fill = "white", col = NA))
 
   navy <- "#1f3a5f"
@@ -224,7 +203,7 @@ report_pdf <- function(path, d, hand, hide, tbl, ref, meta) {
               height = unit(0.15, "in"), just = c("left", "top"),
               gp = gpar(fill = navy, col = NA))
   }
-  # A section viewport with its title on top and a body viewport under it.
+  # A titled section with a body viewport under it
   section <- function(x, y, w, h, title, sub = NULL, body) {
     pushViewport(viewport(x = unit(x, "in"), y = unit(y, "in"), width = unit(w, "in"),
                           height = unit(h, "in"), just = c("left", "top")))
@@ -260,12 +239,11 @@ report_pdf <- function(path, d, hand, hide, tbl, ref, meta) {
   top_y <- 8.5 - 0.78
   section(0.4, top_y, 2.75, 2.85, "Movement", "pitcher's view, both sides", function() {
     p <- plot_movement(d, hide = hide) |> shrink_layers(0.45)
-    # The app draws with clip off so the arm-angle and extension labels can sit
-    # above the panel, which also lets a steep slot line run on into the title
-    # above. Clipped here, with the panel raised to hold the labels.
+    # Clipped so a steep slot line can't run into the title; the panel is raised
+    # to fit the arm-angle and extension labels
     p$coordinates$limits$y <- c(-22, 26)
     p$coordinates$clip <- "on"
-    # No legend at this size: the pitch codes in both tables carry the colours.
+    # No legend: the pitch codes in the tables carry the colors
     p <- p + theme(legend.position = "none",
                    text = element_text(size = 7.5), axis.text = element_text(size = 6.5),
                    plot.margin = ggplot2::margin(10, 2, 2, 2))
@@ -277,8 +255,7 @@ report_pdf <- function(path, d, hand, hide, tbl, ref, meta) {
 
   both <- identical(hand, "All")
   pct <- function(x) ifelse(is.na(x), "-", sprintf("%.1f", x))
-  # Each bucket shaded by its own share, a light wash so the eye finds the
-  # pitch he leans on in each count without reading every number.
+  # Shade each cell by its share of the count
   ramp <- grDevices::colorRamp(c("#ffffff", "#4a6f9c"))
   shade <- function(u) {
     fill <- matrix("white", nrow(u), ncol(u)); col <- matrix("#1a1a1a", nrow(u), ncol(u))
@@ -300,15 +277,14 @@ report_pdf <- function(path, d, hand, hide, tbl, ref, meta) {
     u$`Early Count` <- NULL
     as.data.frame(u, check.names = FALSE)
   }
-  # OVERALL, not ALL: it is his usage against that side across every count,
-  # and "ALL" read as a count bucket beside the others.
+  # OVERALL is every count against that side
   bucket_head <- c("OVERALL", "AHEAD", "BEHIND", "<2K", "2K")
   side_n <- function(h) format(sum(d$stand == h), big.mark = ",")
 
   if (both) {
-    # One table per batter side. Rows are the pitches thrown to that side.
+    # One table per batter side
     uL <- side_usage("L"); uR <- side_usage("R")
-    # Shared row height, sized so both tables fit the box at their own lengths.
+    # Shared row height, sized so both tables fit
     row_in <- min(0.19, (2.85 - 0.2 - 2 * 0.36) / (nrow(uL) + nrow(uR) + 2))
     section(5.95, top_y, 4.65, 2.85, "Usage by count",
             "share of pitches in that count", function() {
@@ -368,9 +344,7 @@ report_pdf <- function(path, d, hand, hide, tbl, ref, meta) {
     x <- if (h == "All") d else d[d$stand == h, ]
     length(setdiff(unique(as.character(x$pitch_type)), hide))
   }
-  # `panel` is the panel edge in inches. The in-panel "Usage 33%  IZ 57%"
-  # label is sized for a one-inch panel and scales down with it, or six
-  # pitches a side push it past the panel edge.
+  # `panel` is the panel edge in inches. Labels scale with it so they stay inside
   hm_plot <- function(h, panel = 1) {
     p <- plot_heatmap(d, h, hide = hide) |> shrink_layers(0.5 * min(1, panel / 0.85))
     p + theme(strip.text.x = element_text(face = "bold", size = 8, margin = ggplot2::margin(b = 2)),
@@ -384,17 +358,14 @@ report_pdf <- function(path, d, hand, hide, tbl, ref, meta) {
                 "\u00b7 catcher's view \u00b7 Pre-2K and 2K counts"), function() {
     body_h <- hm_h - 0.2
     if (!both) {
-      # Narrower than the box when the arsenal is small, so each panel stays
-      # square at the box's height rather than stretching a two-pitch pitcher.
+      # Narrower for a small arsenal, so panels stay square
       w_in <- min(10.2, (body_h - 0.15) / 2 * side_types(hand) + 0.3)
       pushViewport(viewport(x = 0, width = unit(w_in, "in"), just = "left"))
       draw_plot(hm_plot(hand, (body_h - 0.15) / 2))
       popViewport()
       return(invisible())
     }
-    # Two blocks side by side, one panel size for both so a lefty panel and a
-    # righty panel read at the same scale. Sized by the wider block, and by
-    # height, whichever binds first.
+    # Two blocks at one panel size, limited by the wider block or the height
     gap <- 0.25; block_w <- (10.2 - gap) / 2
     n_max <- max(side_types("L"), side_types("R"), 1)
     panel <- min((body_h - 0.2 - 0.4) / 2, (block_w - 0.35) / n_max)
