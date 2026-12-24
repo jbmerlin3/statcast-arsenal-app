@@ -117,9 +117,7 @@ ui <- fluidPage(
       radioButtons("hand", "Batter side",
                    choices  = c("All" = "All", "vs LHH" = "L", "vs RHH" = "R"),
                    selected = "All", inline = TRUE),
-      # The coach sheet. A download rather than a new tab, because it is
-      # something to print and hand over, and it follows the three controls
-      # above exactly as the tabs do. Built in R/report.R.
+      # Coach sheet PDF, built in R/report.R
       downloadButton("report", "Generate report", class = "btn-sm btn-primary",
                      style = "margin-bottom:12px;"),
       helpText("Every pitch type is in the tables. Rates from small samples carry",
@@ -581,10 +579,7 @@ server <- function(input, output, session) {
   })
 
   # ---- Coach sheet ---------------------------------------------------------
-  #
-  # Reads the same reactives the tabs read, chars_parts() included, so the
-  # sheet cannot show a number the Characteristics tab does not. Nothing is
-  # computed until the button is pressed.
+  # Uses the tabs' reactives, so the sheet and the tabs always match
   output$report <- downloadHandler(
     filename = function() {
       nm <- player_index$display[player_index$pitcher == as.integer(input$pitcher)][1]
