@@ -139,7 +139,7 @@ reference_count_usage_tbl <- function(df, hand) {
   buckets <- list("All Counts"=NULL, "Early Count"=c("0-0","0-1","1-0"),
                   "Pitcher Ahead"=c("0-1","0-2","1-2","2-2"),
                   "Pitcher Behind"=c("1-0","2-0","3-0","2-1","3-1"),
-                  "Pre Two Strikes"=c("0-0","0-1","1-0","1-1","2-1","3-1"),
+                  "Pre Two Strikes"=c("0-0","1-0","2-0","3-0","0-1","1-1","2-1","3-1"),
                   "Two Strikes"=c("0-2","1-2","2-2","3-2"))
   base <- df |> mutate(cnt = paste(balls, strikes, sep = "-"))
   bucket_usage <- function(counts) {
