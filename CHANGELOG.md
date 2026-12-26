@@ -2,6 +2,14 @@
 
 Dated milestones, newest first. Numbers in parentheses are pull requests.
 
+## 2026-12-25: K-BB% fix and hand-worked tests
+
+- K-BB% now counts strikeouts that end in a double play (100 in 2026). It had read up to 0.65 points low for 70 pitchers with 200+ batters faced.
+- Results table: a rate with nothing to divide by shows a dash instead of NA, and every rate keeps one decimal.
+- Characteristics: a note explains the colors. A start date after the end date says so.
+- `scripts/deploy.R` refuses a hand deploy when the game logs end before the pitch data.
+- `tests/test_displayed_numbers.R` checks displayed numbers against answers worked out by hand, and that the server passes the batter side and dates through.
+
 ## 2026-10-22 to 10-28: Coach sheet
 
 - Generate report: a one-page coach sheet PDF for the current pitcher, dates and batter side (#30).

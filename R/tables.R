@@ -205,10 +205,14 @@ results_gt <- function(tbl, hand, label = hand_label(hand), ref = NULL) {
       zone_pct = "IN-ZONE%", chase_pct = "CHASE%", gb_pct = "GB%",
       xwoba = "xwOBA", rv = "RV"
     ) |>
+    # One decimal everywhere, so 20 reads 20.0
+    fmt_number(columns = ends_with("_pct"), decimals = 1) |>
     # Signed run value
     fmt_number(columns = rv, decimals = 1, force_sign = TRUE) |>
     # Drop the leading zero on xwOBA
-    fmt(columns = xwoba, fns = \(x) sub("^0", "", sprintf("%.3f", x)))
+    fmt(columns = xwoba, fns = \(x) sub("^0", "", sprintf("%.3f", x))) |>
+    # Nothing to divide by (no swings, no PA): a dash, not NA
+    sub_missing(missing_text = "\u2013")
 
   g <- style_pitch_codes(g, tbl)
   apply_league_ref(g, ref)

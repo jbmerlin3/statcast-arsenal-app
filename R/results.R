@@ -29,6 +29,10 @@ is_bf <- function(events) {
 }
 
 
+# A strikeout that also doubles off a runner has its own event code
+K_EVENTS <- c("strikeout", "strikeout_double_play")
+
+
 #' The Statcast half of the panel
 results_statcast <- function(df, hand) {
   if (hand != "All") df <- filter(df, stand == hand)
@@ -38,7 +42,7 @@ results_statcast <- function(df, hand) {
   bip <- filter(df, type == "X")
 
   tbf <- nrow(pa)
-  k   <- sum(pa$events == "strikeout", na.rm = TRUE)
+  k   <- sum(pa$events %in% K_EVENTS)
   bb  <- sum(pa$events == "walk", na.rm = TRUE)
 
   list(
@@ -219,7 +223,7 @@ results_league <- function(ad, gl, dates, hand, fip_const) {
       tbf   = sum(is_bf(events)),
       bbe   = sum(type == "X"),
       pa    = sum(woba_denom, na.rm = TRUE),
-      k_bb  = pct_or_na(sum(events == "strikeout", na.rm = TRUE) -
+      k_bb  = pct_or_na(sum(events %in% K_EVENTS) -
                           sum(events == "walk", na.rm = TRUE),
                         sum(is_bf(events))),
       hh    = pct_or_na(sum(type == "X" & launch_speed >= HARD_HIT_MPH, na.rm = TRUE),
