@@ -61,6 +61,18 @@ deployed_dates <- function(path = DEPLOY_STAMP) {
 }
 
 
+#' Stop a hand deploy whose data files don't match each other. The local copies go stale:
+#' on 2026-12-25 this folder held app_data through 9/27 beside game logs through 8/26, which
+#' would have put August IP, ERA, WHIP and FIP under a "Data through 2026-09-27" header.
+check_bundle <- function(have) {
+  if (is.na(have[["game_logs"]]) || have[["game_logs"]] < have[["app_data"]]) {
+    stop("Not deploying. app_data runs through ", have[["app_data"]], " but game_logs only through ",
+         have[["game_logs"]], ". Run the GitHub workflow, or rebuild with scripts/update_data.R.", call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
+
 #' Deploy unless the live bundle already carries the same data, code and content.
 #' TRUE if deployed, FALSE if skipped; errors if the deploy fails.
 deploy_app <- function(force = FALSE) {
@@ -144,6 +156,7 @@ deploy_app <- function(force = FALSE) {
 
 # Deploy only when run as a script, never when sourced by the chain
 if (sys.nframe() == 0L) {
+  check_bundle(data_dates())
   deploy_app(force = TRUE)
 } else {
   message("deploy.R sourced: call deploy_app() to deploy.")

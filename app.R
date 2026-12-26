@@ -158,7 +158,13 @@ ui <- fluidPage(
         tabPanel("Characteristics",
                  div(class = "sec",
                      div(class = "sec-h", "Pitch traits"),
-                     gt::gt_output("traits_table")),
+                     gt::gt_output("traits_table"),
+                     # The table drops its footnotes to stay compact, so the colors are explained here
+                     div(class = "sec-note", paste0(
+                       "Red is the end that usually helps that pitch: harder, more spin, more extension, and ride, ",
+                       "drop or run depending on the type. Blue is the other end. On REL HT and REL SIDE, red means ",
+                       "unusual, not better: further from the league average in either direction. HB keeps its raw ",
+                       "sign, so arm side is positive for a righty and negative for a lefty."))),
                  div(class = "sec",
                      div(class = "sec-h", "Pitch results"),
                      gt::gt_output("results_table"))),
@@ -309,6 +315,7 @@ server <- function(input, output, session) {
   # The same window with pitch codes reconciled and pitch types counted
   pitcher_data <- reactive({
     raw <- pitcher_window()
+    validate(need(input$dates[1] <= input$dates[2], "The start date is after the end date."))
     validate(need(nrow(raw) > 0,
                   "No pitches for this pitcher in the selected window."))
 

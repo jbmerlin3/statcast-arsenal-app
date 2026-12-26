@@ -14,6 +14,7 @@ Two kinds of checks: tests that the code does what it says, and comparisons with
 | `test_no_reference_baseline.R` | Characteristics tables with no league context match a committed byte-level baseline. |
 | `test_hand_all.R` | "All" batter sides equals the sum of L and R. |
 | `test_results_panel.R` | Results panel sources, IP in thirds, hard-hit denominator, league shading direction and floors. |
+| `test_displayed_numbers.R` | Displayed numbers against answers worked out by hand, chart and coach sheet directions, and the server passing the batter side and dates to each output. |
 | `test_search.R` | Search grain, slider bounds, filters, sorting, traded pitchers, missing traits. |
 | `test_deploy_digest.R` | The deploy digest ignores row order and row names but catches changed, swapped, added and NA values. |
 | `test_release_context.R` | Release model residuals, low-support flags, HB mirroring, shape floors, percentiles against an independent recompute. |
