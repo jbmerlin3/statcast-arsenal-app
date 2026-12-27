@@ -71,23 +71,23 @@ cat("\n== titles ==\n")
 title_of <- function(g) g[["_heading"]]$title
 # "All" must not fall through to "vs LHH" in the title
 ok("traits_gt R title",
-   identical(title_of(traits_gt(traits_tbl(aR), "R")), "PITCH TRAITS (vs RHH)"))
+   identical(title_of(traits_gt(traits_tbl(aR), "R")), "vs RHH"))
 ok("traits_gt L title",
-   identical(title_of(traits_gt(traits_tbl(aL), "L")), "PITCH TRAITS (vs LHH)"))
+   identical(title_of(traits_gt(traits_tbl(aL), "L")), "vs LHH"))
 ok("traits_gt All title is not 'vs LHH'",
-   identical(title_of(traits_gt(traits_tbl(aA), "All")), "PITCH TRAITS (vs All Batters)"))
+   identical(title_of(traits_gt(traits_tbl(aA), "All")), "vs All Batters"))
 ok("results_gt R title",
-   identical(title_of(results_gt(results_tbl(aR), "R")), "PITCH RESULTS (vs RHH)"))
+   identical(title_of(results_gt(results_tbl(aR), "R")), "vs RHH"))
 ok("results_gt All title is not 'vs LHH'",
-   identical(title_of(results_gt(results_tbl(aA), "All")), "PITCH RESULTS (vs All Batters)"))
+   identical(title_of(results_gt(results_tbl(aA), "All")), "vs All Batters"))
 ok("count_usage_gt All title",
    identical(title_of(count_usage_gt(cA, "All")), "USAGE BY COUNT vs All Batters"))
 ok("label argument overrides",
    identical(title_of(traits_gt(traits_tbl(aR), "R", label = "2nd Half, vs RHH")),
-             "PITCH TRAITS (2nd Half, vs RHH)"))
+             "2nd Half, vs RHH"))
 ok("label argument overrides on results too",
    identical(title_of(results_gt(results_tbl(aR), "R", label = "2nd Half, vs RHH")),
-             "PITCH RESULTS (2nd Half, vs RHH)"))
+             "2nd Half, vs RHH"))
 
 cat(sprintf("\nHAND = ALL: %s\n", if (fails == 0L) "PASS" else paste(fails, "FAILED")))
 quit(status = if (fails == 0L) 0 else 1)

@@ -31,6 +31,39 @@ load_stuff_v2 <- function(daily = "lookups/stuff_v2_2026.csv",
 }
 
 
+#' League Stuff+ by pitch type and batter side: pitchers' averages over the season,
+#' 25+ pitches each. The number is graded within a group of pitch types, where the
+#' average sinker is 88, so its color needs its own pitch type like every other column.
+stuff_reference <- function(sv) {
+  if (is.null(sv)) return(NULL)
+  bind_rows(lapply(c("All", "R", "L"), function(side) {
+    d   <- if (side == "All") sv$daily else filter(sv$daily, stand == side)
+    col <- if (side == "All") "s_both" else "s_side"
+    d |>
+      summarise(pitches = sum(n), g = sum(.data[[col]]) / pitches, .by = c(pitcher, pitch_type)) |>
+      filter(pitches >= 25) |>
+      mutate(group = stuff_group(pitch_type)) |>
+      inner_join(sv$scale, by = "group", suffix = c("", "_scale")) |>
+      mutate(grade = 100 + 10 * (g - mu) / sigma) |>
+      summarise(mean = mean(grade), sd = sd(grade), n_pitchers = n(), .by = pitch_type) |>
+      mutate(stand = side)
+  })) |> filter(n_pitchers >= MIN_REF_PITCHERS)
+}
+
+
+#' Stuff+ cells in the shape resolve_table() builds. One number repeats after a few
+#' pitches, like the other traits, so it takes the same half_n of 1.
+stuff_cells <- function(tbl, stuff_ref, side) {
+  lg <- stuff_ref[stuff_ref$stand == side, ]
+  i  <- match(as.character(tbl$pitch_type), lg$pitch_type)
+  z  <- shrunk_z(tbl$stuff_plus, lg$mean[i], lg$sd[i], tbl$count, half_n = 1)
+  data.frame(column = "stuff_plus", metric = "stuff_plus", row = seq_len(nrow(tbl)),
+             pitch_type = as.character(tbl$pitch_type), z = z, fill = z_fill(z, "high"),
+             text_color = "#000000", font_style = "normal", font_weight = "normal",
+             marker = "", stringsAsFactors = FALSE)
+}
+
+
 #' Stuff+ for one pitcher, window and batter side. "All" weights both sides 50/50;
 #' "R" or "L" uses throws to that side. Zero rows if none.
 stuff_for <- function(sv, mlb_id, dates, hand) {

@@ -327,7 +327,7 @@ report_pdf <- function(path, d, hand, hide, tbl, ref, meta) {
   mid_y <- top_y - 2.98
   ch_h  <- 0.2 + 0.17 * (nrow(ch$cells) + 2) + 0.2
   section(0.4, mid_y, 10.2, ch_h, "Pitch characteristics",
-          paste(hand_txt, "· shaded by percentile vs league, same pitch type and hand"),
+          hand_txt,
           function() {
     nc <- ncol(ch$cells)
     wts <- rep(1, nc); wts[1] <- 0.9; wts[names(ch$cells) %in% c("rel_ht", "rel_side", "z_whiff_pct")] <- 1.2

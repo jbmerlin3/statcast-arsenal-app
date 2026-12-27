@@ -16,7 +16,7 @@ Built with R, Shiny, ggplot2 and gt, on the complete 2026 regular season: 714,11
 |---|---|
 | Movement | Induced vertical and horizontal break for each pitch, with arm angle and extension. |
 | Usage | Usage by batter side and by count, pitch mix by outing, and a times-through-the-order toggle. |
-| Characteristics | Pitch traits (velocity, movement, VAA, spin, release, Stuff+) and pitch results (whiff%, chase%, xwOBA, run value), each shaded against the league for that pitch type and pitcher hand. |
+| Characteristics | What he throws (velocity, movement, VAA, spin, release, Stuff+) and how it plays (whiff%, chase%, xwOBA, run value). Green helps him and red hurts, on one scale for every metric: standard deviations from the league for that pitch type and hand. |
 | Heat Maps | Location density by pitch type, before two strikes and with two strikes. |
 | Trends | One pitch game by game, flagging any metric whose last five games fall outside his normal game-to-game range. |
 | Context | League percentiles for one pitch, and how unusual the pitcher's release point is for his arm slot and height. |
@@ -28,7 +28,7 @@ The sidebar results panel shows K-BB%, hard-hit rate and xwOBA from Statcast, an
 
 **League context is built pitcher first.** Every percentile ranks a pitcher's pitch against other pitchers' averages for the same pitch type and pitcher hand (both hands for a rate stat when one hand has too few pitchers), never against a pool of pitches, so a 3,000-pitch starter doesn't outweigh thirty relievers. The reference is precomputed as 101 quantiles per cell, so lookups are fast.
 
-**Small samples are labeled.** Each metric has a floor on its own denominator (50 swings for whiff%, 50 plate appearances for xwOBA), set by an offline resampling study of how fast each stabilizes. A value under its floor is still shaded and carries its sample size in parentheses.
+**Small samples are labeled.** Each metric has a floor on its own denominator (50 swings for whiff%, 50 plate appearances for xwOBA), set by an offline resampling study of how fast each stabilizes. A value under its floor carries its sample size in parentheses, and every color fades toward average as the sample shrinks.
 
 **Definitions match Savant.** On the final 2026 data, whiff%, chase%, zone% and hard-hit% per pitcher are within 0.1 points of Savant's leaderboard on average, and whiff% per pitcher and pitch type is within 0.05 points of Savant's pitch-arsenal leaderboard across 1,256 pitcher and pitch type combinations (`scripts/verify_savant.R`, `scripts/verify_arsenal_savant.R`).
 

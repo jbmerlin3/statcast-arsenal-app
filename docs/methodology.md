@@ -7,7 +7,7 @@ How the app turns 2026 Statcast pitches into the numbers and colors on the page.
 Every shaded cell compares one pitcher's pitch with the league's pitchers throwing the same pitch type with the same hand.
 
 - **Pitcher first, then across pitchers.** Each pitcher contributes one value per cell, and the reference is the distribution of those values. Pooling pitches would let one 3,000-pitch starter outweigh thirty relievers. (`scripts/build_league_ref.R`)
-- **Precomputed.** `league_ref.rds` stores the mean and 101 quantiles for each pitch type × pitcher hand × batter side × count bucket × metric. A percentile at runtime is one `findInterval()`.
+- **Precomputed.** `league_ref.rds` stores the mean, SD and 101 quantiles for each pitch type × pitcher hand × batter side × count bucket × metric. A percentile at runtime is one `findInterval()`.
 - **Pitcher hand is never pooled for shape metrics.** Raw horizontal break has opposite signs for righties and lefties, so a pooled reference centers where nobody throws, and no sample floor would catch that.
 - **Fallback ladder.** A cell needs at least 20 contributing pitchers. Below that the lookup drops batter side, then count bucket. Rate metrics (whiff%, Z-Whiff%, chase% and the like) have one more step: the same pitch type from both hands, since a whiff means the same thing from either side. Thin cells like left-handed curveballs still get a comparison that way. (`LADDER` in `R/league.R`)
 - **One season-long reference.** The league distribution barely moves within a season (splitting at mid-June moves whiff% and CSW% medians by about 1% of their interquartile range), so the full-season reference is valid for any window the user picks.
@@ -29,6 +29,16 @@ A floor applies to the denominator a metric actually divides by, not to pitch co
 
 The floors come from an offline resampling study (not included in this repo): draw windows of a given size from a pitcher's pitches of one type and compare the window percentile with his full-season percentile. At 5 to 10 swings a whiff% percentile misses by a median of 27 points; at 51 to 75 swings, 12. Velocity at 5 to 10 pitches misses by 4.9. A mean of a physical quantity settles an order of magnitude faster than a rate, so one floor for every metric would be wrong either way. Z-Whiff% needs 60 in-zone swings to match whiff%'s accuracy at 50.
 
+## Color
+
+One rule colors every number in the app, so a shade means the same thing on any metric. (`shrunk_z()`, `z_fill()`)
+
+- **Color = how many standard deviations from the league average the evidence supports.** `z = (value - league mean) / SD * n / (n + half_n)`. Green helps the pitcher, red hurts him, and full color is 2 SD.
+- **`half_n` is the sample at which a stat is half signal.** Splitting each 2026 season into alternate games gives 60 swings for whiff%, 110 PA for xwOBA, 1 to 2 pitches for velocity and movement. A .052 xwOBA on 5 PA keeps 4% of its z-score and reads near average; velocity keeps nearly all of it at once. The number shown is never changed, only its color. (`scripts/estimate_half_n.R`)
+- **The SD is the spread between pitchers with sampling noise removed**, so one SD of a noisy stat isn't wider than it should be. (`talent_sd()`)
+- **Orange means unusual, not better or worse, and darker is more unusual.** Light grey always means average. Orange covers release height and side, in-zone rate, and any trait whose good end the results don't support for that pitch type. (`scripts/estimate_directions.R`)
+- **Stuff+ is colored against the same pitch type.** Its number is graded within a group of pitch types, where the average sinker is 88, so coloring off 100 made nearly every sinker look bad. (`stuff_reference()`)
+
 Every cell resolves to one of four states, decided in one place (`resolve_cell()`):
 
 | State | Meaning | Rendering |
@@ -38,7 +48,7 @@ Every cell resolves to one of four states, decided in one place (`resolve_cell()
 | below floor | The pitcher's own sample is under the floor | shaded, with its denominator in parentheses |
 | no reference | No league cell at any grain | unshaded, grey italic, double dagger |
 
-Short windows are shaded, not withheld. A scout asking about one start wants to know what happened that day against what the league does over a season, and a small sample answers that exactly. The `(n)` beside a below-floor value is the only thing qualifying it, so it is never dropped. A value that can't be computed at all (a pitch nobody swung at) stays white.
+Short windows are shaded, not withheld, with the color pulled toward average. The `(n)` beside a below-floor value is never dropped. A value that can't be computed at all (a pitch nobody swung at) stays white.
 
 Exact and fallback cells look the same: a fallback still compares against at least 20 pitchers. The other two states are marked by fill, text or a printed marker, never by hue alone, so they survive a greyscale screenshot.
 
@@ -66,9 +76,8 @@ These definitions are checked against Savant's custom leaderboard by `scripts/ve
 - **IVB** is `pfx_z * 12` and **HB** is `-pfx_x * 12`, in inches. HB reads arm side positive for a right-hander only.
 - **HB is displayed raw and ranked mirrored.** The tables and charts show the true direction. Before ranking, a left-hander's HB is multiplied by -1 so the league reference (stored arm side positive) means the same thing for both hands. (`arm_side_sign()`)
 - **Release side** is `-release_pos_x`: positive toward third base, so a righty reads positive and a lefty negative. It is not mirrored, because release side never crosses the midline and its sign is just handedness. Percentiles are within hand anyway.
-- **Direction depends on the pitch for shapes.** Ride is good on a four-seam and bad on a sinker; arm-side run is what a changeup wants and the opposite of what a sweeper wants. IVB, HB and VAA take their direction per pitch type from `PITCH_SHAPE_DIRECTION`. A knuckleball is neutral.
-- **IVB and HB are shaded by inches from the league average** for that pitch type, saturating at 6 inches (about the 95th percentile of differences), instead of by rank. A rank means different things in a cutter's tight IVB spread and a curveball's wide one. The percentile is still reported.
-- **Release height and side are shaded by distance from the median in either direction** (`2 * |p - 50|`). An unusual slot is what plays, whichever way it is unusual. Because the fill loses direction, the value is always printed beside it. Extension is not treated this way: more is simply better.
+- **Direction depends on the pitch.** Velocity, IVB, HB, VAA and spin take their direction per pitch type from `PITCH_SHAPE_DIRECTION`. Green and red appear only where 2026 pitchers with more of the trait had better results at the same velocity, and neither whiff% nor xwOBA went the other way. Ride on a four-seam and drop on a sinker pass. Run on a sinker, sweep on a sweeper and spin on most pitches don't, so they are orange. It is one season and a comparison between pitchers, not proof of cause, so rerun it when 2027 is in.
+- **Release height and side are orange.** No slot is better in general; the value beside the shading says which way he is unusual. Extension is graded: more went with better results on every pitch type.
 
 ## VAA
 
@@ -105,7 +114,7 @@ The panel has two rows from two sources, kept separate because they support diff
 - **IP is not derivable from pitch data.** A double play is one row in `events`. Innings come from the game logs, where "5.2" means five innings and two outs. Everything stores outs. (`ip_to_outs()`)
 - **The FIP constant is derived** from the same game logs (league FIP equals league ERA), not taken from a published value.
 - **Batters faced** excludes `truncated_pa` (an inning that ended mid plate appearance). Intentional walks throw no pitch, so TBF reads one low per IBB; the panel notes it when the window has one.
-- **League shading** is computed over the same window and batter side as the panel, because IP is a counting stat: a two-week IP can't be ranked against season totals. The floor is half the median denominator among pitchers in the window.
+- **League shading** is computed over the same window and batter side as the panel, with the same color rule as the tables. The floor is half the median denominator among pitchers in the window. IP is workload, not quality, so it takes no color.
 
 ## Stuff+
 
@@ -113,19 +122,19 @@ Stuff+ grades come from a separate model (v2), built in [its own repository](htt
 
 The 2026 grades ship as daily sums in `lookups/stuff_v2_2026.csv`, so a grade follows the date window and the batter side selector. "All" weights both batter sides 50/50. A grade compares a pitch with its own group: a 110 sinker and a 110 sweeper are each well above their group, not equally nasty.
 
-## What the percentiles don't claim
+## What the colors don't claim
 
-Percentiles rank a pitch within its own pitch type, which is narrower than the color scale suggests. A 35th-percentile sinker whiff% and a 35th-percentile slider whiff% render the same color and mean different things, because sinkers miss few bats by design. The table's note says so, but the shared color scale still invites the comparison.
+Every comparison is within a pitch type. An average sinker whiff% and an average slider whiff% are the same grey and mean different things, because sinkers miss few bats by design.
 
 ## Decisions and rejected alternatives
 
 | Decision | Reason |
 |---|---|
-| No "All" option in the Search pitch type | Every fill is a within-pitch-type percentile; mixing types would make the colors assert cross-pitch quality. |
+| No "All" option in the Search pitch type | Every fill compares within a pitch type; mixing types would make the colors assert cross-pitch quality. |
 | Search filters on traits only, never outcomes | A filter on whiff% finds pitches that already worked; filtering on shape and then reading the outcome is the useful question. |
 | Team filter narrows rows but never groups | 121 pitchers threw for more than one club in 2026. Grouping would split each into thin rows; a traded pitcher reads "NYM/TB". |
 | No RV/100 | Its split-half reliability is 0.02 to 0.10 at every sample size (one home run is -2.7 runs), so its color would be noise. RV alone states what happened. |
-| Short windows shaded, not greyed | Lowering floors prints noise in color; shrinkage changes calibration but not ranking and splits the number shown from the number colored; a window-matched reference would multiply `league_ref` by every window size. |
+| Color shrinks with sample, the number doesn't | An earlier version colored by percentile and kept them matched, so a .052 xwOBA on 5 PA was as strongly colored as one over a season. The number says what happened; the color says how much to believe it. |
 | No fill on the Search table | Fifty rows of one pitch type reads as a wall of color, and the sorted column is the comparison the user asked for. |
 | Tabs inline in `app.R`, not Shiny modules | No tab is instantiated twice, and the Search tab writes to the global pitcher selector, so a module would add indirection without isolation. Revisit if a comparison view needs the same tab twice. |
 | Data bundled with the app | Fetching about 45 MB at startup would slow first paint and turn staleness into an error page. The cost is that the chain must redeploy whenever the data changes. |

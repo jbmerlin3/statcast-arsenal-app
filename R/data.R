@@ -19,7 +19,13 @@ load_league_ref <- function(path = "data/league_ref.rds") {
   if (!file.exists(path)) {
     stop("Missing ", path, ".\nBuild it with: Rscript scripts/update_data.R", call. = FALSE)
   }
-  readRDS(path)
+  ref <- readRDS(path)
+  # A file from before the z-score change would silently render every table white
+  if (!"sd" %in% names(ref)) {
+    stop(path, " has no sd column, so nothing can be shaded.\n",
+         "Rebuild it with: Rscript scripts/update_data.R", call. = FALSE)
+  }
+  ref
 }
 
 

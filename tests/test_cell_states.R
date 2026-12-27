@@ -132,43 +132,65 @@ expect("precedence keeps the diagnostic",  pr$has_ref, FALSE)
 expect("xwoba both-thin resolves below floor", xw$state, "below_floor")
 expect("xwoba both-thin keeps the diagnostic", xw$has_ref, FALSE)
 
-# HB shades by distance from the league mean, not by rank
-expect("hb is not on the neutral scale", hb$fill == pctile_fill(hb$pctile, "neutral"), FALSE)
-expect("and is not the rank-based diverging fill",
-       hb$fill == pctile_fill(hb$pctile, metric_direction("hb", "FF")), FALSE)
-expect("its reported percentile is still the true RANK", hb$pctile >= 0 && hb$pctile <= 100, TRUE)
+cat("\n=== one color rule: SDs from the league, shrunk by sample ===\n")
+# Worked by hand. 30 against a league of 20 with SD 5 is 2 SD; with half_n 60, 60 swings
+# keep half of it (1.0) and 15 swings a fifth (0.4)
+expect("plenty of data keeps the z-score",  round(shrunk_z(30, 20, 5, 1e9, 60), 4), 2)
+expect("n = half_n keeps half of it",       shrunk_z(30, 20, 5, 60, 60), 1)
+expect("a quarter of half_n keeps a fifth", shrunk_z(30, 20, 5, 15, 60), 0.4)
+expect("below average is negative",         shrunk_z(10, 20, 5, 60, 60), -1)
+expect("no sample, no z",                   is.na(shrunk_z(30, 20, 5, 0, 60)), TRUE)
+expect("no league, no z",                   is.na(shrunk_z(30, NA, NA, 60, 60)), TRUE)
+# SD of 3 observed on 60 swings each, half_n 60: half the variance is noise
+expect("the SD has sampling noise taken out", round(talent_sd(3, c(60, 60), 60), 4), 2.1213)
+# Full color at 2 SD, whatever the metric
+expect("2 SD good is full green",  z_fill(2, "high"),  "#6FB58C")
+expect("2 SD bad is full red",  z_fill(-2, "high"), "#E07A6C")
+expect("1 SD good is the halfway stop", z_fill(1, "high"), "#BBDBC7")
+expect("9 SD clamps",            z_fill(9, "high"),  "#6FB58C")
+expect("average is grey",        z_fill(0, "high"),  "#F0F0F0")
+expect("no z is white",          z_fill(NA_real_, "high"), "#FFFFFF")
 
-cat("\n=== IVB and HB colour by DISTANCE from the league, not by rank ===\n")
-# Literal spans, not SHAPE_DELTA_SPAN
-expect("sitting on the league average is the middle of the ramp",
-       shape_delta_pctile(10, 10), 50)
-expect("six inches above saturates the top",   shape_delta_pctile(16, 10), 100)
-expect("six inches below saturates the bottom", shape_delta_pctile(4, 10), 0)
-expect("three inches above is halfway up",     shape_delta_pctile(13, 10), 75)
-expect("and it clamps rather than running off", shape_delta_pctile(40, 10), 100)
-expect("a missing league mean gives no fill",   is.na(shape_delta_pctile(10, NA_real_)), TRUE)
-
-# Same distance from the league mean, same color, whatever the rank
-same_delta <- pctile_fill(shape_delta_pctile(10, 6), "high") ==
-              pctile_fill(shape_delta_pctile(-2, -6), "high")
-expect("equal deltas render equal, whatever the rank would have said", same_delta, TRUE)
-# For a pitch that wants the low end, below the league reddens
-drop_is_red <- grDevices::col2rgb(pctile_fill(shape_delta_pctile(4, 10), "low"))
-expect("a drop pitch four inches under the league fills red", drop_is_red[1] > drop_is_red[3], TRUE)
+# The case this exists for: .052 xwOBA on 5 PA must read near average, on 300 PA full green
+at_pa <- function(pa) resolve_cell(ref, 0.052, "xwoba", "FF", "R", "All", "All Counts",
+                                   list(pitches = 2000, swings = 900, oz = 900, pa = pa))
+expect("a .052 xwOBA on 5 PA is under half an SD", abs(at_pa(5)$z) < 0.5, TRUE)
+expect("the same .052 on 300 PA is full green",      at_pa(300)$fill, "#6FB58C")
+# League cells every metric can be compared on
+thick <- ref[ref$n_pitchers >= MIN_REF_PITCHERS, ]
+expect("every usable league cell has an SD", sum(!is.finite(thick$sd) | thick$sd <= 0), 0L)
+# The build itself: righty four-seam whiff%, recomputed here from the pitches
+source("scripts/build_league_ref.R")
+ff_r  <- filter(ad, pitch_type == "FF", p_throws == "R")
+built <- build_league_ref(ff_r) |>
+  filter(metric == "whiff_pct", pitch_type == "FF", p_throws == "R", stand == "All", count_bucket == "All Counts")
+arms  <- ff_r |> filter(description %in% swing_only) |>
+  summarise(n = n(), v = 100 * mean(description %in% whiff_desc), .by = pitcher) |> filter(n >= 50)
+expect("the built SD is the spread with noise removed",
+       round(built$sd, 3), round(sd(arms$v) / sqrt(1 + 60 * mean(1 / arms$n)), 3))
+expect("every shaded metric has a half_n", sum(!is.finite(METRIC_SPEC$half_n)), 0L)
 
 cat("\n=== shape direction is a property of the PITCH, not of the metric ===\n")
 # Direction per pitch type, as literals; an unlisted code must stop
-expect("a four-seam wants ride",        metric_direction("ivb", "FF"), "high")
-expect("a cutter wants ride",           metric_direction("ivb", "FC"), "high")
-expect("a sinker wants drop",           metric_direction("ivb", "SI"), "low")
-expect("a changeup wants drop",         metric_direction("ivb", "CH"), "low")
-expect("a curveball wants drop",        metric_direction("ivb", "CU"), "low")
-expect("a four-seam wants arm side",    metric_direction("hb",  "FF"), "high")
-expect("a sinker wants arm side",       metric_direction("hb",  "SI"), "high")
-expect("a changeup wants arm side",     metric_direction("hb",  "CH"), "high")
-expect("a cutter wants glove side",     metric_direction("hb",  "FC"), "low")
-expect("a sweeper wants glove side",    metric_direction("hb",  "ST"), "low")
-expect("a curveball wants glove side",  metric_direction("hb",  "CU"), "low")
+expect("FF ivb is high", metric_direction("ivb", "FF"), "high")
+expect("FC ivb is neutral", metric_direction("ivb", "FC"), "neutral")
+expect("SI ivb is low", metric_direction("ivb", "SI"), "low")
+expect("CH ivb is low", metric_direction("ivb", "CH"), "low")
+expect("CU ivb is low", metric_direction("ivb", "CU"), "low")
+expect("FS ivb is neutral", metric_direction("ivb", "FS"), "neutral")
+expect("FF hb is high", metric_direction("hb", "FF"), "high")
+expect("FC hb is low", metric_direction("hb", "FC"), "low")
+expect("SI hb is neutral", metric_direction("hb", "SI"), "neutral")
+expect("ST hb is neutral", metric_direction("hb", "ST"), "neutral")
+expect("CH hb is neutral", metric_direction("hb", "CH"), "neutral")
+expect("CU hb is low", metric_direction("hb", "CU"), "low")
+expect("FF vaa is high", metric_direction("vaa", "FF"), "high")
+expect("SI vaa is neutral", metric_direction("vaa", "SI"), "neutral")
+expect("FF spin is high", metric_direction("spin", "FF"), "high")
+expect("SI spin is neutral", metric_direction("spin", "SI"), "neutral")
+expect("FF velo is high", metric_direction("velo", "FF"), "high")
+expect("CH velo is high", metric_direction("velo", "CH"), "high")
+expect("FS velo is neutral", metric_direction("velo", "FS"), "neutral")
 # A knuckleball has no intended shape
 expect("a knuckleball keeps the neutral grey on ivb", metric_direction("ivb", "KN"), "neutral")
 expect("and on hb",                                   metric_direction("hb",  "KN"), "neutral")
@@ -187,16 +209,18 @@ w_ctx <- resolve_table(w_tb, arsenal_denoms(webb, "All"), ref, webb$p_throws[1],
 hue <- function(col, pt) {
   i <- which(as.character(w_tb$pitch_type) == pt)
   f <- w_ctx$cells[w_ctx$cells$column == col & w_ctx$cells$row == i, ]$fill
-  r <- grDevices::col2rgb(f); if (r[1] > r[3]) "red" else if (r[3] > r[1]) "blue" else "grey"
+  r <- grDevices::col2rgb(f); if (r[2] > r[1]) "green" else if (r[2] > r[3] + 20) "orange" else if (r[1] > r[2]) "red" else "grey"
 }
 cat(sprintf("  changeup IVB %.1f -> %s   sinker HB %.1f -> %s   sweeper HB %.1f -> %s\n",
             w_tb$ivb[w_tb$pitch_type == "CH"], hue("ivb", "CH"),
             w_tb$hb[w_tb$pitch_type == "SI"],  hue("hb", "SI"),
             w_tb$hb[w_tb$pitch_type == "ST"],  hue("hb", "ST")))
-expect("his changeup's extra drop reads RED, as Savant has it", hue("ivb", "CH"), "red")
-expect("his sinker's arm-side tail reads red",                  hue("hb",  "SI"), "red")
-expect("his sweeper's glove-side sweep reads red",              hue("hb",  "ST"), "red")
-expect("and his four-seam, which does not ride, reads blue",    hue("ivb", "FF"), "blue")
+expect("his changeup's extra drop reads GREEN, as Savant has it", hue("ivb", "CH"), "green")
+expect("his sinker's drop reads green",                           hue("ivb", "SI"), "green")
+si_hb <- w_ctx$cells[w_ctx$cells$column == "hb" & w_ctx$cells$pitch_type == "SI", ]
+expect("his sinker's run is on the orange scale", si_hb$fill, z_fill(si_hb$z, "neutral"))
+expect("his sinker's low spin is unusual, not bad",             hue("spin", "SI"), "orange")
+expect("and his four-seam, which does not ride, reads red",    hue("ivb", "FF"), "red")
 
 cat("\n=== HB is arm-side normalised on the comparison surfaces, raw on the chart ===\n")
 # HB: league_ref is arm-side positive for both hands; the table shows the raw sign
@@ -238,62 +262,35 @@ cat("\n=== which metrics claim a direction, and which refuse ===\n")
 # Directions pinned as literals
 expect("xwOBA is the only low-is-good metric",
        METRIC_SPEC$metric[METRIC_SPEC$direction == "low"], "xwoba")
-expect("usage% is the only metric that still refuses a direction",
-       METRIC_SPEC$metric[METRIC_SPEC$direction == "neutral"], "usage_pct")
-expect("ivb, hb and zone% are directional now",
-       all(METRIC_SPEC$direction[METRIC_SPEC$metric %in% c("ivb", "hb", "zone_pct")] == "high"),
-       TRUE)
+expect("style metrics never take a side",
+       sort(METRIC_SPEC$metric[METRIC_SPEC$direction == "neutral"]),
+       c("rel_ht", "rel_side", "usage_pct", "zone_pct"))
 # HB keeps its explanatory footnote
 expect("hb still carries the note explaining what its high end is",
        grepl("arm-side", col_notes_for(c(hb = "hb"))[["hb"]]), TRUE)
 
-cat("\n=== Stuff+ shades off 100, with no league lookup ===\n")
-# Stuff+ shading, read from the rendered table; expected colors are literals
-stuff_tbl <- tibble::tibble(
-  pitch_type = factor(c("FF", "SL", "CH", "CU", "SI"),
-                      levels = c("FF", "SL", "CH", "CU", "SI")),
-  count = 100L, pitch_pct = 20, velocity = 93, ivb = 15, hb = 5, spin = 2300,
-  # Columns the real arsenal_table() returns
-  vaa = -5.0, ext = 6.5, rel_ht = 5.9, rel_side = 2.0,
-  gb_pct = 42.0, rv = 1.0,
-  strike_pct = 60, whiff_pct = 25, csw_pct = 28, zone_pct = 50, chase_pct = 30,
-  xwoba = 0.310,
-  # 75 and 125 are the span ends; 40 and 160 must clamp
-  stuff_plus = c(100, 85, 115, 40, 160))
-# Stuff+ renders through traits_gt()
-sh <- as.character(gt::as_raw_html(traits_gt(traits_tbl(stuff_tbl), "All")))
-stuff_bg <- regmatches(sh, gregexpr('<td headers="stuff_plus"[^>]*>', sh))[[1]]
-hex_of <- function(td) toupper(sub('.*background-color: (#[0-9A-Fa-f]{6}).*', "\\1", td))
-got <- vapply(stuff_bg, hex_of, character(1), USE.NAMES = FALSE)
-cat(sprintf("  100 %s | 85 %s | 115 %s | 40 %s | 160 %s\n",
-            got[1], got[2], got[3], got[4], got[5]))
-expect("Stuff+ 100 is the same average grey as every other average cell",
-       got[1], "#F0F0F0")
-expect("85 is blue",  got[2], "#B2CAE4")
-expect("115 is red",  got[3], "#EBB39F")
-expect("40 clamps to the blue end", got[4], "#7FA8D6")
-expect("160 clamps to the red end", got[5], "#DC8163")
+cat("\n=== Stuff+ is colored against its own pitch type ===\n")
+sr <- data.frame(pitch_type = c("FF", "SI"), stand = "All", mean = c(104, 88), sd = c(6, 4))
+st <- tibble::tibble(pitch_type = factor(c("FF", "SI", "KN")), count = 1e9, stuff_plus = c(92, 96, 100))
+sc <- stuff_cells(st, sr, "All")
+expect("a 92 four-seam is two SDs down",  sc$fill[1], "#E07A6C")
+expect("a 96 sinker is two SDs up",       sc$fill[2], "#6FB58C")
+expect("no league, no color",             sc$fill[3], "#FFFFFF")
+vs_r <- transform(sr, stand = "R", mean = mean - 12)
+expect("Stuff+ vs RHH uses the vs RHH league", stuff_cells(st, rbind(sr, vs_r), "R")$fill[1], "#F0F0F0")
+live <- stuff_reference(load_stuff_v2())
+expect("the average 2026 sinker is well under 100",
+       live$mean[live$pitch_type == "SI" & live$stand == "All"] < 92, TRUE)
 
-cat("\n=== the neutral scale is symmetric grey, not a rank ramp ===\n")
-# Neutral scale: symmetric, sharing the diverging middle stop
-cat(sprintf("  p10 %s   p50 %s   p90 %s\n", pctile_fill(10, "neutral"),
-            pctile_fill(50, "neutral"), pctile_fill(90, "neutral")))
-expect("average is the same light grey as the diverging scale's average",
-       pctile_fill(50, "neutral"), "#F0F0F0")
-expect("and that is the diverging middle stop too",
-       pctile_fill(50, "high"), "#F0F0F0")
-expect("the two ends match, so the fill cannot imply a direction",
-       pctile_fill(10, "neutral"), pctile_fill(90, "neutral"))
-expect("the extremes are darker than the middle",
-       pctile_fill(0, "neutral") < pctile_fill(50, "neutral"), TRUE)
-expect("no hue: the neutral scale is pure grey",
-       all(vapply(c(0, 25, 50, 75, 100), function(p) {
-         r <- grDevices::col2rgb(pctile_fill(p, "neutral")); r[1] == r[2] && r[2] == r[3]
-       }, logical(1))), TRUE)
-# Neutral fills never use the no-reference text grey
-expect("no neutral fill collides with the below-floor text grey",
-       PCTILE_GREY %in% vapply(0:100, function(p) pctile_fill(p, "neutral"), character(1)),
-       FALSE)
+cat("\n=== the neutral scale is symmetric orange, grey only at average ===\n")
+expect("average is the diverging scale's average", z_fill(0, "neutral"), "#F0F0F0")
+expect("the two ends match, so it can't imply a direction", z_fill(-1.6, "neutral"), z_fill(1.6, "neutral"))
+expect("unusual is darker than average", z_fill(2, "neutral"), "#E8922A")
+expect("1 SD either way is the light orange stop", z_fill(c(-1, 1), "neutral"), c("#F5CC8F", "#F5CC8F"))
+expect("unusual never borrows the good or bad color",
+       any(z_fill(c(-2, -1, 1, 2), "neutral") %in% z_fill(c(-2, -1, 1, 2), "high")), FALSE)
+expect("no neutral fill collides with the no-reference text grey",
+       PCTILE_GREY %in% z_fill(seq(-3, 3, 0.05), "neutral"), FALSE)
 expect("hb carries its note", is.character(hb$metric_note), TRUE)
 expect("velo carries no note", ex$metric_note, NA_character_)
 
@@ -306,12 +303,10 @@ expect("exact and fallback render alike", key[["exact"]] == key[["fallback"]], T
 expect("the other states differ on non-hue channels", length(unique(key)), 3L)
 
 cat("\n=== DIRECTION: xwOBA inverts, whiff% does not ===\n")
-cat("  high  p=90 ->", pctile_fill(90, "high"), " p=10 ->", pctile_fill(10, "high"), "\n")
-cat("  low   p=90 ->", pctile_fill(90, "low"),  " p=10 ->", pctile_fill(10, "low"),  "\n")
-expect("low is the mirror of high", pctile_fill(90, "low"), pctile_fill(10, "high"))
+expect("low is the mirror of high", z_fill(1.3, "low"), z_fill(-1.3, "high"))
 expect("xwoba direction from spec", METRIC_SPEC$direction[METRIC_SPEC$metric == "xwoba"], "low")
 expect("unknown direction stops",
-       tryCatch({pctile_fill(50, "up"); "no error"}, error = function(e) "stopped"), "stopped")
+       tryCatch({z_fill(0, "up"); "no error"}, error = function(e) "stopped"), "stopped")
 
 cat("\n=== every resolved fill is a usable colour ===\n")
 # Every resolved fill is a real color, never NA

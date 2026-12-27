@@ -126,6 +126,14 @@ expect("a righty's HB needs no mirror",
        lg_pctile(ref_lg, rhp$hb[1], "hb", "FF", "R", "All", "All Counts")$pctile,
        lpr$pctile[lpr$metric == "hb"])
 
+cat("\n=== Context color, by hand, on a lefty ===\n")
+# Two SDs up. 60 swings keep half of a whiff% z, 2 pitches keep half of an HB z
+two_up <- function(m) { r <- lg_cell(ref_lg, m, "FF", "L", "All", "All Counts")$row; r$mean[[1]] + 2 * r$sd[[1]] }
+toy <- mutate(lhp, swings = 60, whiff_pct = two_up("whiff_pct"), pitches = 2, hb = -two_up("hb"))
+tz  <- league_percentiles(toy, ref_lg)
+expect("whiff% on 60 swings", round(tz$z[tz$metric == "whiff_pct"], 6), 1)
+expect("a lefty's HB is colored by arm-side run", round(tz$z[tz$metric == "hb"], 6), 1)
+
 cat("\n=== vaa and zone_pct reach the shape table ===\n")
 expect("vaa is in the shape table", "vaa" %in% names(shp), TRUE)
 expect("zone_pct is in the shape table", "zone_pct" %in% names(shp), TRUE)

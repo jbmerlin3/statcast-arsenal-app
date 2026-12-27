@@ -139,13 +139,13 @@ cat(sprintf("  best K-BB%% pctile %3.0f, worst %3.0f | ERA pctile best %3.0f wor
             pct_of(best, "k_bb"), pct_of(worst, "k_bb"),
             pct_of(best, "era"), pct_of(worst, "era")))
 
-# Best K-BB% and best ERA must both shade red (directions differ)
-red  <- function(hex) { r <- grDevices::col2rgb(hex); r[1] > r[3] }
-expect("the best K-BB% fills red",  red(fill_of(best,  "k_bb")), TRUE)
-expect("the worst K-BB% fills blue", red(fill_of(worst, "k_bb")), FALSE)
-expect("the LOWEST ERA fills red, because low is good",
-       red(fill_of(ctx_for(101L), "era")), TRUE)
-expect("the highest ERA fills blue", red(fill_of(ctx_for(110L), "era")), FALSE)
+# Best K-BB% and best ERA must both shade green (directions differ)
+green <- function(hex) { r <- grDevices::col2rgb(hex); r[2] > r[1] }
+expect("the best K-BB% fills green",  green(fill_of(best,  "k_bb")), TRUE)
+expect("the worst K-BB% fills red", green(fill_of(worst, "k_bb")), FALSE)
+expect("the LOWEST ERA fills green, because low is good",
+       green(fill_of(ctx_for(101L), "era")), TRUE)
+expect("the highest ERA fills red", green(fill_of(ctx_for(110L), "era")), FALSE)
 
 cat("\n=== the floor scales with the window, and greys below it ===\n")
 # A thin arm below the floor is excluded from the reference and left unfilled
@@ -171,6 +171,15 @@ expect("and the absolute minimum takes over on a tiny one",
        results_league(lg_arm(300L, tbf = 4, k = 2, bb = 0, hard = 1),
                       lg_gl, dts, "All", 3.1)$k_bb$floor,
        RESULTS_METRIC_SPEC$min_denom[RESULTS_METRIC_SPEC$metric == "k_bb"])
+
+cat("\n=== the panel's color uses this window's sample, by hand ===\n")
+# K-BB% 25 against a league of 15 with SD 5 is 2 SD; 125 batters keep half of it
+flat <- lapply(L, function(x) modifyList(x, list(floor = 1, mean = 15, sd = 5)))
+one  <- list(tbf = 125, n_bip = 100, pa = 125, k_bb = 25, hh = 15, xwoba = 15)
+logs <- list(have = TRUE, games = 5, ip_outs = 90, era = 3, whip = 1, fip = 3)
+cx   <- results_context(one, logs, flat)
+expect("125 batters keep half a z of 2", cx$z[cx$metric == "k_bb"], 1)
+expect("IP is never colored", cx$fill[cx$metric == "ip"], PCTILE_UNFILLED)
 
 cat("\n=== the panel renders with and without context ===\n")
 plain  <- html(results_statcast(dplyr::filter(lg_ad, pitcher == 110L), "All"),

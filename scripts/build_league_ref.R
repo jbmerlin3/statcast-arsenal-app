@@ -59,7 +59,7 @@ pitcher_cells <- function(d, by_stand) {
 }
 
 
-#' One reference row per cell and metric: pitcher count, mean, and 101 quantiles.
+#' One reference row per cell and metric: pitcher count, mean, SD, and 101 quantiles.
 #' Each metric is filtered on its own denominator floor.
 summarise_cells <- function(cells, grain) {
   long <- cells |>
@@ -79,6 +79,8 @@ summarise_cells <- function(cells, grain) {
     summarise(
       n_pitchers = n(),
       mean       = mean(value),
+      # Noise removed, so one SD is one SD of pitchers, not of small samples
+      sd         = if (n() > 1) talent_sd(sd(value), denom_n, half_n[1]) else NA_real_,
       q          = list(unname(quantile(value, probs = seq(0, 1, 0.01), na.rm = TRUE))),
       .groups    = "drop"
     )
@@ -114,6 +116,6 @@ build_league_ref <- function(app_data) {
   })
 
   bind_rows(out) |>
-    select(pitch_type, p_throws, stand, count_bucket, metric, n_pitchers, mean, q) |>
+    select(pitch_type, p_throws, stand, count_bucket, metric, n_pitchers, mean, sd, q) |>
     arrange(pitch_type, p_throws, stand, count_bucket, metric)
 }
