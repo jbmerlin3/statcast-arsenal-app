@@ -113,7 +113,7 @@ The panel has two rows from two sources, kept separate because they support diff
 - **Game-log row** (IP, ERA, WHIP, FIP) comes from MLB StatsAPI game logs and follows the dates only. A game log has no platoon split, so a vs-RHH ERA doesn't exist.
 - **IP is not derivable from pitch data.** A double play is one row in `events`. Innings come from the game logs, where "5.2" means five innings and two outs. Everything stores outs. (`ip_to_outs()`)
 - **The FIP constant is derived** from the same game logs (league FIP equals league ERA), not taken from a published value.
-- **Batters faced** excludes `truncated_pa` (an inning that ended mid plate appearance). Intentional walks throw no pitch, so TBF reads one low per IBB; the panel notes it when the window has one.
+- **TBF and K-BB% come from the MLB game logs when the batter side is All.** Pitch data has no row for an intentional walk and is missing a few plate appearances (336 of 111,325 batters through August 26 for pitchers with 200+, 253 of them intentional walks), which moved K-BB% by up to 3.4 points. One-side views still count pitches, because the logs have no platoon split, so LHH plus RHH can be a few short of All. If the logs show fewer batters than the pitches, they are missing a game and the pitch count stands. `truncated_pa` (an inning that ended mid plate appearance) is not a batter faced. (`official_bf()`)
 - **League shading** is computed over the same window and batter side as the panel, with the same color rule as the tables. The floor is half the median denominator among pitchers in the window. IP is workload, not quality, so it takes no color.
 
 ## Stuff+

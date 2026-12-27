@@ -2,6 +2,10 @@
 
 Dated milestones, newest first. Numbers in parentheses are pull requests.
 
+## 2026-12-26: Official batters faced
+
+- TBF and K-BB% use the MLB game logs when the batter side is All, so they include intentional walks and plate appearances the pitch data lacks. K-BB% moved by up to 3.4 points.
+
 ## 2026-12-26: One color scale
 
 - Every shaded number now uses one rule: standard deviations from the league, pulled toward average when the sample is small. It replaces percentile rank, inches from average and points from 100. (`scripts/estimate_half_n.R`)

@@ -75,6 +75,23 @@ cat("\n=== the FIP constant is derived, not hardcoded ===\n")
 cat("  cFIP:", round(cf, 3), "\n")
 expect("cFIP is in the plausible band", cf > 2.5 && cf < 3.7, TRUE)
 
+cat("\n=== TBF and K-BB% come from the game logs for both sides together ===\n")
+# By hand: pitches show 38 batters, 10 K, 2 BB. The logs add an intentional walk and a
+# missed strikeout: 40 batters, 11 K, 3 BB, so (11 - 3) / 40 = 20.0
+pit <- list(tbf = 38, k_bb = 100 * 8 / 38, hh = 40, xwoba = 0.3, n_bip = 26, pa = 38)
+one_log <- tibble::tibble(pitcher = 1L, game_date = "2026-05-01", ip_outs = 30L, er = 1L, h = 5L,
+                          bb = 3L, so = 11L, tbf = 40L, hr = 0L, hbp = 0L, ibb = 1L)
+lg1 <- results_gamelog(one_log, 1L, c("2026-05-01", "2026-05-01"), 3.1)
+off <- official_bf(pit, lg1$tbf, lg1$k_bb)
+expect("the official count wins", c(off$tbf, off$k_bb), c(40, 20))
+expect("xwOBA and HH% keep their own denominators", c(off$pa, off$n_bip), c(38, 26))
+short_log <- official_bf(pit, 20, 10)
+expect("logs missing a game don't shrink the count", c(short_log$tbf, short_log$official), c(38, 0))
+expect("no logs keeps the pitch count", official_bf(pit, NA, NA)$tbf, 38)
+note <- function(sc, hand) html(sc, lg1, c("2026-05-01", "2026-05-01"), hand)
+expect("the note names the source", grepl("TBF and K-BB% from MLB game logs", note(off, "All"), fixed = TRUE), TRUE)
+expect("one side says what it leaves out", grepl("Leaves out intentional walks (1 in", note(pit, "R"), fixed = TRUE), TRUE)
+
 cat("\n=== HH% counts batted balls, not every tracked exit velocity ===\n")
 # Hard hit% over batted balls: 2 of 4 = 50. Every tracked EV would give 80; dropping
 # the untracked batted ball would give 66.7.
@@ -118,6 +135,15 @@ lg_gl <- tibble::tibble(
   pitcher = 101:110, game_date = "2026-08-01", ip_outs = 60L,
   er = 1:10, h = 10L, bb = 3L, so = 20L, tbf = 40L, hr = 1L, hbp = 0L)
 dts <- c("2026-08-01", "2026-08-01")
+L <- results_league(lg_ad, lg_gl, dts, "All", 3.1)
+
+# The league is counted the same way: arm 105 was 10 K in 40, his log says 12 K, 4 BB in 42
+ibb_gl <- dplyr::mutate(lg_gl, so = (pitcher - 100L) * 2L, bb = 0L)
+ibb_gl[5, c("so", "bb", "tbf")] <- list(12L, 4L, 42L)
+expect("the league uses the logs too",
+       round(sort(results_league(lg_ad, ibb_gl, dts, "All", 3.1)$k_bb$values)[4], 2), 19.05)
+expect("but not for one side", sort(results_league(lg_ad, ibb_gl, dts, "R", 3.1)$k_bb$values)[4], 20)
+lg_gl <- dplyr::mutate(lg_gl, so = (pitcher - 100L) * 2L, bb = 0L)
 L <- results_league(lg_ad, lg_gl, dts, "All", 3.1)
 
 cat(sprintf("  K-BB%% floor %.0f over %d qualified, ERA floor %.1f over %d\n",

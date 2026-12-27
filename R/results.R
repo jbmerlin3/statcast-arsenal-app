@@ -22,8 +22,8 @@ outs_to_ip <- function(outs) sprintf("%d.%d", outs %/% 3, outs %% 3)
 
 
 #' Is this row a batter faced? `events` is "" (not NA) mid-PA, and truncated_pa
-#' (inning ended mid-PA) doesn't count. Intentional walks throw no pitch, so TBF
-#' reads one low per IBB.
+#' (inning ended mid-PA) doesn't count. Intentional walks throw no pitch, so counts
+#' from here miss them; official_bf() fixes that where it can.
 is_bf <- function(events) {
   !is.na(events) & events != "" & events != "truncated_pa"
 }
@@ -60,6 +60,20 @@ results_statcast <- function(df, hand) {
     # xwOBA's denominator
     pa      = sum(df$woba_denom, na.rm = TRUE)
   )
+}
+
+
+#' TBF and K-BB% from the official game logs, for both batter sides together. Pitch data
+#' has no row for an intentional walk and is missing a few plate appearances.
+#' `sc` is results_statcast()'s list or the league frame, `log_tbf` and `log_k_bb` line up
+#' with it. Fewer batters in the logs than in the pitches means the logs lack a game, so
+#' that pitcher keeps the pitch count.
+official_bf <- function(sc, log_tbf, log_k_bb) {
+  use <- is.finite(log_tbf) & log_tbf > 0 & log_tbf >= sc$tbf
+  sc$tbf  <- ifelse(use, log_tbf, sc$tbf)
+  sc$k_bb <- ifelse(use, log_k_bb, sc$k_bb)
+  sc$official <- use
+  sc
 }
 
 
@@ -102,7 +116,9 @@ results_gamelog <- function(logs, pitcher_id, dates, c_fip = NULL) {
                            3 * (sum(g$bb, na.rm = TRUE) + sum(g$hbp, na.rm = TRUE)) -
                            2 * sum(g$so, na.rm = TRUE)) / ip + c_fip else NA_real_,
     through = max(g$game_date),
-    # Explains the TBF gap in the Statcast row's note
+    tbf     = sum(g$tbf, na.rm = TRUE),
+    k_bb    = pct_or_na(sum(g$so, na.rm = TRUE) - sum(g$bb, na.rm = TRUE), sum(g$tbf, na.rm = TRUE)),
+    # One-side views can't count these, so the note says how many
     ibb     = if (is.null(g$ibb)) 0L else sum(g$ibb, na.rm = TRUE)
   )
 }
@@ -133,16 +149,14 @@ results_panel <- function(sc, gl, dates, hand, log_through = NULL, ctx = NULL) {
       shiny::tags$div(class = "rp-lab", lab))
   }
 
-  # Note intentional walks only when the window has one
+  # The logs don't say which side an intentional walk batted from
   n_ibb <- if (is.null(gl$ibb) || !isTRUE(gl$ibb > 0)) 0L else as.integer(gl$ibb)
-  sc_src <- paste0(
-    "Statcast, this window and this batter side.",
-    if (n_ibb > 0)
-      sprintf(" Excludes %d automatic intentional walk%s, which %s no pitch and so %s no Statcast row.",
-              n_ibb,
-              if (n_ibb == 1) ""      else "s",
-              if (n_ibb == 1) "throws" else "throw",
-              if (n_ibb == 1) "leaves" else "leave"))
+  sc_src <- if (isTRUE(sc$official)) {
+    "TBF and K-BB% from MLB game logs, HH% and xwOBA from Statcast."
+  } else {
+    paste0("Statcast, this window and this batter side.",
+           if (n_ibb > 0) sprintf(" Leaves out intentional walks (%d in this window, both sides).", n_ibb))
+  }
 
   sc_row <- shiny::tags$div(
     class = "rp-row",
@@ -233,6 +247,8 @@ results_league <- function(ad, gl, dates, hand, fip_const) {
     summarise(games = n(),
               outs  = sum(ip_outs, na.rm = TRUE),
               ip    = outs / 3,
+              log_tbf  = sum(tbf, na.rm = TRUE),
+              log_k_bb = pct_or_na(sum(so, na.rm = TRUE) - sum(bb, na.rm = TRUE), log_tbf),
               era   = if (outs > 0) sum(er, na.rm = TRUE) / (outs / 3) * 9 else NA_real_,
               whip  = if (outs > 0) (sum(bb, na.rm = TRUE) + sum(h, na.rm = TRUE)) /
                                       (outs / 3) else NA_real_,
@@ -241,6 +257,11 @@ results_league <- function(ad, gl, dates, hand, fip_const) {
                                      2 * sum(so, na.rm = TRUE)) / (outs / 3) + fip_const
                       else NA_real_,
               .groups = "drop")
+
+  if (hand == "All" && !is.null(g)) {
+    i  <- match(sc$pitcher, g$pitcher)
+    sc <- official_bf(sc, g$log_tbf[i], g$log_k_bb[i])
+  }
 
   out <- lapply(seq_len(nrow(RESULTS_METRIC_SPEC)), function(i) {
     s <- RESULTS_METRIC_SPEC[i, ]

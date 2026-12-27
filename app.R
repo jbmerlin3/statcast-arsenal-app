@@ -551,6 +551,7 @@ server <- function(input, output, session) {
     } else {
       results_gamelog(game_logs, input$pitcher, input$dates, FIP_CONST)
     }
+    if (input$hand == "All" && gl$have) sc <- official_bf(sc, gl$tbf, gl$k_bb)
     results_panel(sc, gl, input$dates, input$hand, LOG_THROUGH,
                   ctx = results_context(sc, gl, results_ref()))
   })

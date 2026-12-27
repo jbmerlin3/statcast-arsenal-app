@@ -22,7 +22,7 @@ Built with R, Shiny, ggplot2 and gt, on the complete 2026 regular season: 714,11
 | Context | League percentiles for one pitch, and how unusual the pitcher's release point is for his arm slot and height. |
 | Search | Every pitcher matching a pitch shape, e.g. right-handed four-seams at 95+ mph with 18+ inches of ride. |
 
-The sidebar results panel shows K-BB%, hard-hit rate and xwOBA from Statcast, and IP, ERA, WHIP and FIP from MLB game logs, for the selected window.
+The sidebar results panel shows hard-hit rate and xwOBA from Statcast, and IP, ERA, WHIP, FIP and K-BB% from MLB game logs, for the selected window. Against one batter side, K-BB% comes from Statcast.
 
 ## How it works
 
