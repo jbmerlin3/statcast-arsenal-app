@@ -176,13 +176,16 @@ league_percentiles <- function(shape_row, ref, stand = "All",
     # League HB is arm side positive: mirror lefties before the lookup
     lookup_v <- if (identical(m, "hb")) v * arm_side_sign(hand) else v
     hit <- lg_pctile(ref, lookup_v, m, pt, hand, stand, count_bucket)
+    spec <- METRIC_SPEC[METRIC_SPEC$metric == m, ]
+    n_own <- shape_row[[spec$denom]]
+    z <- shrunk_z(lookup_v, hit$mean, hit$sd, if (is.null(n_own)) NA else n_own[1], spec$half_n)
     if (!is.finite(hit$pctile)) return(NULL)
     ph <- LEAGUE_PHRASE[[m]]
     # Phrase from the side he is on: "lower than 88%", not "higher than 12%"
     above <- hit$pctile >= 50
     list(metric = m, label = ph$label,
          value = v, digits = ph$digits, unit = ph$unit,
-         pctile = hit$pctile,
+         pctile = hit$pctile, z = z, fill = z_fill(z, metric_direction(m, pt)),
          share = if (above) hit$pctile else 100 - hit$pctile,
          phrase = if (above) ph$high else ph$low,
          n_pitchers = hit$n_pitchers,

@@ -2,6 +2,14 @@
 
 Dated milestones, newest first. Numbers in parentheses are pull requests.
 
+## 2026-12-26: One color scale
+
+- Every shaded number now uses one rule: standard deviations from the league, pulled toward average when the sample is small. It replaces percentile rank, inches from average and points from 100. (`scripts/estimate_half_n.R`)
+- Green is good for the pitcher and red is bad. They appear only where 2026 results back the direction for that pitch type; the rest are orange, darker when more unusual, including release point and in-zone rate. (`scripts/estimate_directions.R`)
+- Stuff+ is colored against its own pitch type, on the coach sheet too. Coloring off 100 made nearly every sinker look bad.
+- Characteristics is split into What he throws and How it plays. Innings are no longer colored.
+- `league_ref.rds` gained an `sd` column. The app stops with a message if the file predates it.
+
 ## 2026-12-25: K-BB% fix and hand-worked tests
 
 - K-BB% now counts strikeouts that end in a double play (100 in 2026). It had read up to 0.65 points low for 70 pitchers with 200+ batters faced.

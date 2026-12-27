@@ -168,28 +168,31 @@ apply_league_ref <- function(g, ref, notes = TRUE) {
 }
 
 
-#' Render the pitch traits table. Stuff+ shades around 100.
+#' Label groups of columns, skipping any the table doesn't have
+column_groups <- function(g, groups) {
+  have <- names(g[["_data"]])
+  g <- reduce(names(groups), function(gt_tbl, nm) {
+    cols <- intersect(groups[[nm]], have)
+    if (length(cols)) tab_spanner(gt_tbl, label = nm, columns = all_of(cols)) else gt_tbl
+  }, .init = g)
+  tab_style(g, cell_text(size = px(11), color = "#666666", weight = "normal"), cells_column_spanners())
+}
+
+
+#' Render the pitch traits table
 traits_gt <- function(tbl, hand, label = hand_label(hand), ref = NULL) {
   g <- tbl |>
-    gt_chassis(paste0("PITCH TRAITS (", label, ")")) |>
+    gt_chassis(label) |>
     cols_label(
       pitch_type = "PITCH", count = "COUNT", pitch_pct = "PITCH%",
       velocity = "AVG VELO", ivb = "IVB", hb = "HB", vaa = "VAA", spin = "SPIN",
       ext = "EXT", rel_ht = "REL HT", rel_side = "REL SIDE",
       stuff_plus = "Stuff+"
-    )
+    ) |>
+    column_groups(list(Shape = c("velocity", "ivb", "hb", "vaa", "spin"),
+                       Release = c("ext", "rel_ht", "rel_side")))
 
   g <- style_pitch_codes(g, tbl)
-
-  # Stuff+ is centered on 100, so it needs no league lookup
-  if ("stuff_plus" %in% names(tbl)) {
-    sp <- tbl$stuff_plus
-    g <- reduce(which(is.finite(sp)), function(gt_tbl, i) {
-      p <- 50 + 50 * max(-1, min(1, (sp[i] - 100) / STUFF_PLUS_SPAN))
-      gt_tbl |> tab_style(cell_fill(color = pctile_fill(p, "high")),
-                          cells_body(columns = "stuff_plus", rows = i))
-    }, .init = g)
-  }
 
   apply_league_ref(g, ref, notes = FALSE)
 }
@@ -198,13 +201,14 @@ traits_gt <- function(tbl, hand, label = hand_label(hand), ref = NULL) {
 #' Render the pitch results table
 results_gt <- function(tbl, hand, label = hand_label(hand), ref = NULL) {
   g <- tbl |>
-    gt_chassis(paste0("PITCH RESULTS (", label, ")"), n_visible = ncol(tbl)) |>
+    gt_chassis(label, n_visible = ncol(tbl)) |>
     cols_label(
       pitch_type = "PITCH",
       strike_pct = "STRIKE%", whiff_pct = "WHIFF%", z_whiff_pct = "Z-WHIFF%", csw_pct = "CSW%",
       zone_pct = "IN-ZONE%", chase_pct = "CHASE%", gb_pct = "GB%",
       xwoba = "xwOBA", rv = "RV"
     ) |>
+    column_groups(list(Results = setdiff(RESULTS_COLS, "pitch_type"))) |>
     # One decimal everywhere, so 20 reads 20.0
     fmt_number(columns = ends_with("_pct"), decimals = 1) |>
     # Signed run value

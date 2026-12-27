@@ -147,11 +147,16 @@ suppressWarnings(suppressMessages(testServer(shinyAppDir("."), {
   # vs LHH shading has to come from the vs LHH league, on both tables
   for (nm in c("traits_table", "results_table")) {
     part <- if (nm == "traits_table") traits_tbl(t) else results_tbl(t)
-    fills <- resolve_table(part, chars_parts()$denoms, lg, "R", "L")$cells$fill
+    fills <- resolve_table(part, chars_parts()$denoms, lg, "R", "L", stuff_ref = stuff_reference(grades))$cells$fill
     html <- output[[nm]]$html
     n_in_page <- vapply(unique(fills), \(x) lengths(regmatches(html, gregexpr(paste0("background-color: ", x), html, ignore.case = TRUE))), 1L)
     expect(paste(nm, "is shaded against the same batter side"), all(n_in_page >= table(fills)[unique(fills)]), TRUE)
   }
+  # A bad xwOBA has to be red on Context too, though its raw percentile is high
+  arms <- ctx_arsenal_rows()
+  xw <- bind_rows(lapply(seq_len(nrow(arms)), \(i) league_percentiles(arms[i, ], lg, stand = "L", metrics = "xwoba")))
+  far <- xw$fill[which.max(abs(xw$z))]
+  expect("Context colors xwOBA by the same rule", grepl(far, output$ctx_arsenal$html, fixed = TRUE), TRUE)
   expect("no NA is printed in the results table", grepl(">NA", output$results_table$html), FALSE)
   session$setInputs(dates = as.Date(c("2026-09-01", "2026-04-01")))
   expect("a backwards window says so", tryCatch({ pitcher_data(); "no message" }, error = conditionMessage), "The start date is after the end date.")

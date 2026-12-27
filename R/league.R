@@ -43,7 +43,7 @@ lg_cell <- function(ref, metric, pitch_type, p_throws, stand, count_bucket = "Al
 lg_pctile <- function(ref, value, metric, pitch_type, p_throws, stand,
                       count_bucket = "All Counts") {
   miss <- list(pctile = NA_real_, n_pitchers = NA_integer_, grain = NA_character_,
-               exact = NA, mean = NA_real_)
+               exact = NA, mean = NA_real_, sd = NA_real_)
   if (!is.finite(value)) return(miss)
 
   hit <- lg_cell(ref, metric, pitch_type, p_throws, stand, count_bucket)
@@ -57,18 +57,23 @@ lg_pctile <- function(ref, value, metric, pitch_type, p_throws, stand,
        n_pitchers = hit$row$n_pitchers[[1]],
        grain      = hit$grain,
        exact      = identical(hit$grain, LADDER[[1]]$grain),
-       mean       = hit$row$mean[[1]])
+       mean       = hit$row$mean[[1]],
+       sd         = hit$row$sd[[1]])
 }
 
 
-#' Distance from the league mean on a 0-100 scale: 50 = average, 0 and 100 = a
-#' full span below and above (clamped)
-shape_delta_pctile <- function(value, league_mean, span = SHAPE_DELTA_SPAN) {
-  if (!is.finite(value) || !is.finite(league_mean) || !is.finite(span) || span <= 0) {
-    return(NA_real_)
-  }
-  50 + 50 * max(-1, min(1, (value - league_mean) / span))
+#' How many SDs from the league average the evidence supports: a z-score, shrunk
+#' toward 0 when `n` is small against `half_n`. A .052 xwOBA on 5 PA is a huge raw
+#' z-score and almost no evidence; this makes it nearly 0.
+shrunk_z <- function(value, mean, sd, n, half_n) {
+  ok <- is.finite(value) & is.finite(mean) & is.finite(sd) & sd > 0 & is.finite(n) & n > 0
+  ifelse(ok, (value - mean) / sd * n / (n + half_n), NA_real_)
 }
+
+
+#' Spread between pitchers with sampling noise taken out. `sd_obs` is the spread of
+#' their observed values, each on its own denominator in `n`.
+talent_sd <- function(sd_obs, n, half_n) sd_obs / sqrt(1 + half_n * mean(1 / n))
 
 
 #' Does the pitcher's own sample clear the metric's floor
@@ -80,25 +85,23 @@ lg_eligible <- function(metric, counts) {
 }
 
 
-# ---- Percentile to color -----------------------------------------------------
+# ---- Z to color ----------------------------------------------------------------
 
-#' Fill color for a percentile. "low" inverts it; "extreme" folds it to
-#' 2 * |p - 50|, so both tails fill the same. An unknown direction stops.
-pctile_fill <- function(pctile, direction) {
+#' Fill for a z-score, the only color rule in the app. Green helps the pitcher, red
+#' hurts, whatever the metric; "low" flips it (xwOBA, ERA). "neutral" is orange and
+#' symmetric: darker is more unusual, with no better end. An unknown direction stops.
+z_fill <- function(z, direction) {
   spec <- switch(direction,
-    high    = list(stops = PCTILE_PAL_DIVERGING, invert = FALSE, fold = FALSE),
-    low     = list(stops = PCTILE_PAL_DIVERGING, invert = TRUE,  fold = FALSE),
-    extreme = list(stops = PCTILE_PAL_DIVERGING, invert = FALSE, fold = TRUE),
-    neutral = list(stops = PCTILE_PAL_NEUTRAL,   invert = FALSE, fold = FALSE),
+    high    = list(stops = PCTILE_PAL_DIVERGING, sign = 1),
+    low     = list(stops = PCTILE_PAL_DIVERGING, sign = -1),
+    neutral = list(stops = PCTILE_PAL_NEUTRAL,   sign = 1),
     stop("unknown direction: ", direction,
-         ". Expected high, low, extreme, or neutral.", call. = FALSE))
-
-  p   <- if (spec$invert) 100 - pctile else pctile
-  if (spec$fold) p <- 2 * abs(p - 50)
-  out <- rep(NA_character_, length(p))
-  ok  <- is.finite(p)
+         ". Expected high, low or neutral.", call. = FALSE))
+  out <- rep(PCTILE_UNFILLED, length(z))
+  ok  <- is.finite(z)
   if (any(ok)) {
-    m <- grDevices::colorRamp(spec$stops)(pmin(1, pmax(0, p[ok] / 100)))
+    p <- 0.5 + 0.5 * pmax(-1, pmin(1, spec$sign * z[ok] / Z_SPAN))
+    m <- grDevices::colorRamp(spec$stops)(p)
     out[ok] <- grDevices::rgb(m[, 1], m[, 2], m[, 3], maxColorValue = 255)
   }
   out
@@ -129,6 +132,7 @@ resolve_cell <- function(ref, value, metric, pitch_type, p_throws, stand,
   }
 
   sty <- CELL_STATE_STYLE[CELL_STATE_STYLE$state == state, ]
+  z   <- shrunk_z(value, hit$mean, hit$sd, if (is.null(n_own)) NA else n_own, spec$half_n)
 
   # Below floor shows its own denominator, unless that's the COUNT column
   marker <- if (identical(state, "below_floor") &&
@@ -142,34 +146,19 @@ resolve_cell <- function(ref, value, metric, pitch_type, p_throws, stand,
 
   state_note <- switch(state,
     exact    = NA_character_,
-    fallback = paste0("Percentile from a coarser league cut, ", hit$grain,
+    fallback = paste0("Compared on a coarser league cut, ", hit$grain,
                       ", built on ", hit$n_pitchers, " pitchers."),
-    below_floor = if (identical(spec$denom, DENOM_SHOWN_AS_COUNT))
-      paste0("Every window is ranked against the full-season league, including ",
-             "short ones, so a cell reads as what happened over the dates ",
-             "selected rather than as a projection. The COUNT column is the ",
-             "sample behind each row.")
-    else
-      paste0("A figure in parentheses is the value's own denominator where it ",
-             "differs from COUNT: ", spec$denom, " for this metric. Every window ",
-             "is ranked against the full-season league, so a short one reads as ",
-             "what happened over it rather than as a projection."),
+    below_floor = paste0("Compared with the full-season league. The color is pulled toward ",
+                         "average because the sample is small (", spec$denom, ")."),
     no_reference = paste0("No league reference at any grain for this pitch type ",
-                          "and pitcher hand, so no percentile is shown. The ",
+                          "and pitcher hand, so it isn't shaded. The ",
                           "pitcher's own sample is not the limit here."))
 
   list(
     state       = state,
-    # IVB and HB shade by distance from the league mean. A value that can't be
-    # ranked (no swings, say) stays white.
-    fill        = if (!sty$filled) PCTILE_UNFILLED else {
-                    p_fill <- if (metric %in% MAGNITUDE_METRICS) {
-                      shape_delta_pctile(value, hit$mean)
-                    } else hit$pctile
-                    if (isTRUE(is.finite(p_fill)))
-                      pctile_fill(p_fill, metric_direction(metric, pitch_type))
-                    else PCTILE_UNFILLED
-                  },
+    # A value that can't be compared (no swings, say) stays white
+    z           = z,
+    fill        = if (sty$filled) z_fill(z, metric_direction(metric, pitch_type)) else PCTILE_UNFILLED,
     text_color  = sty$text_color,
     font_style  = sty$font_style,
     font_weight = sty$font_weight,
@@ -208,7 +197,9 @@ resolve_column <- function(ref, values, metric, pitch_types, p_throws, stand,
 
 #' Resolve a whole table: cell styles, source notes and column footnotes.
 #' `denoms` is matched to `tbl` by pitch type.
-resolve_table <- function(tbl, denoms, ref, p_throws, stand, count_bucket = "All Counts") {
+#' `stuff_ref` (stuff_reference()) shades Stuff+; without it that column stays white.
+resolve_table <- function(tbl, denoms, ref, p_throws, stand, count_bucket = "All Counts",
+                          stuff_ref = NULL) {
   cols <- ARSENAL_METRIC_COLS[names(ARSENAL_METRIC_COLS) %in% names(tbl)]
   pt   <- as.character(tbl$pitch_type)
 
@@ -230,7 +221,11 @@ resolve_table <- function(tbl, denoms, ref, p_throws, stand, count_bucket = "All
           out, stringsAsFactors = FALSE)
   }))
 
-  list(cells = cells, notes = state_notes(cells), col_notes = col_notes_for(cols))
+  notes <- state_notes(cells)
+  if (!is.null(stuff_ref) && "stuff_plus" %in% names(tbl)) {
+    cells <- dplyr::bind_rows(cells, stuff_cells(tbl, stuff_ref, stand))
+  }
+  list(cells = cells, notes = notes, col_notes = col_notes_for(cols))
 }
 
 
@@ -240,20 +235,16 @@ state_notes <- function(cells) {
   if (any(cells$state == "no_reference")) {
     notes <- c(notes, paste0(
       "‡ No league reference exists at any grain for this pitch type and ",
-      "pitcher hand, so no percentile is shown. The pitcher's own sample is not ",
+      "pitcher hand, so it isn't shaded. The pitcher's own sample is not ",
       "the limit here."))
   }
   if (any(cells$state == "below_floor")) {
     notes <- c(notes, paste0(
-      "A number in parentheses marks a small sample and gives that value's own ",
-      "denominator, and the shading still compares it against the league. A cell ",
-      "is left unshaded only when there is no value to rank, such as a pitch type ",
-      "nobody swung at."))
+      "A number in parentheses is that value's own sample, shown when it's small."))
   }
 
   notes <- c(paste0(
-    "Percentiles rank this pitcher against other pitchers throwing the same ",
-    "pitch type from the same side, not against all pitches."), notes)
+    "Compared with pitchers throwing the same pitch type from the same side."), notes)
 
   notes
 }

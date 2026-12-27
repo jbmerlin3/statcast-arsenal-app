@@ -70,8 +70,10 @@ KDE_MIN_N <- 15
 #   kind       mean of a physical quantity, or a rate
 #   denom      the count the metric divides by (swings, out-of-zone pitches, PA, ...)
 #   floor      minimum denominator for a full sample, from a resampling study
-#   direction  high / low (inverted) / neutral (grey ramp) / extreme (distance from median)
-# ivb, hb and vaa take direction per pitch type (PITCH_SHAPE_DIRECTION); their
+#   half_n     denominator at which the metric is half signal, half noise (2026,
+#              alternate games, scripts/estimate_half_n.R). Shading shrinks by n / (n + half_n)
+#   direction  high (more helps) / low (less helps) / neutral (a style, not a grade: orange)
+# velo, spin, ivb, hb and vaa take direction per pitch type (PITCH_SHAPE_DIRECTION); their
 # entries here are placeholders. Always use metric_direction().
 METRIC_SPEC <- data.frame(
   metric = c("velo", "ivb", "hb", "vaa", "spin", "ext", "rel_ht", "rel_side",
@@ -85,6 +87,9 @@ METRIC_SPEC <- data.frame(
   floor  = c(rep(25, 8),
              rep(50, 4),
              50, 50, 50, 25, 60),
+  half_n = c(1, 1.5, 2, 1, 1, 1, 0.5, 0.5,
+             145, 155, 105, 105,
+             60, 90, 110, 50, 70),
   # Pitches before a trait's percentile is stable (Context tab only)
   shape_floor = c(13, 31, 50, 19, 14, 10, 4, 4,
                   rep(NA, 4),
@@ -94,8 +99,8 @@ METRIC_SPEC <- data.frame(
                      "high", "high", "none", "none",
                      "high", "high", "low",  "high", "high"),
   direction = c("high", "high", "high", "high", "high", "high",
-                "extreme", "extreme",
-                "high", "high", "high", "neutral",
+                "neutral", "neutral",
+                "high", "high", "neutral", "neutral",
                 "high", "high", "low", "high", "high"),
   stringsAsFactors = FALSE
 )
@@ -103,36 +108,36 @@ METRIC_SPEC <- data.frame(
 # Column footnotes
 METRIC_NOTES <- c(
   hb = paste("HB is the true direction, as on the movement chart: positive is",
-             "arm side for a righty and glove side for a lefty. Percentiles mirror",
-             "lefties, so each is ranked by arm-side run."),
-  rel_side = paste("Rel Side is measured from the middle of the rubber,",
-                   "positive toward third base, so a righty reads positive and",
-                   "a lefty negative. Percentiles are within hand, so each is",
-                   "ranked against arms on his own side."),
-  rel_ht = paste("Rel Ht and Rel Side are shaded by how FAR from league average",
-                 "they sit, not by which way. Both tails fill the same, because",
-                 "an unusual slot is the thing that plays; league-average is the",
-                 "pale end. The value beside the shading says which way.")
+             "arm side for a righty and glove side for a lefty. Shading mirrors",
+             "lefties, so each is compared by arm-side run."),
+  rel_side = paste("Rel Side is measured from the middle of the rubber, positive",
+                   "toward third base. Compared with arms on his own side."),
+  rel_ht = paste("Rel Ht and Rel Side are orange: darker is further from the league",
+                 "average, either way. No slot is better in general.")
 )
 
-# Shape direction by pitch type: ride helps a four-seam and hurts a sinker.
-# No default: an unlisted code stops the render.
-#   ivb / vaa  high = wants ride (flatter)   FF FC;  low = wants drop   the rest
-#   hb         high = wants arm side  FF SI CH FS;   low = glove side   the rest
-#   KN is neutral on all three.
+# Which end of a trait helps, by pitch type. Green and red only where 2026 results back it:
+# at least one of whiff%, GB%, xwOBA or RV moves with the trait among pitchers with 200+ of
+# the pitch, velocity held fixed, and neither whiff% nor xwOBA moves against it
+# (scripts/estimate_directions.R). The rest are neutral: orange, darker when unusual.
+# E.g. more run on a sinker went with fewer whiffs and a worse xwOBA, so it isn't green.
+# No default: an unlisted code stops the render. KC and SV follow CU. HB is arm side positive.
 PITCH_SHAPE_DIRECTION <- list(
-  ivb = c(FF = "high", FC = "high",
-          SI = "low",  CH = "low", FS = "low", SL = "low",
-          ST = "low",  CU = "low", KC = "low", SV = "low",
-          KN = "neutral"),
-  hb  = c(FF = "high", SI = "high", CH = "high", FS = "high",
-          FC = "low",  SL = "low",  ST = "low",  CU = "low",
-          KC = "low",  SV = "low",
-          KN = "neutral"),
-  vaa = c(FF = "high", FC = "high",
-          SI = "low",  CH = "low", FS = "low", SL = "low",
-          ST = "low",  CU = "low", KC = "low", SV = "low",
-          KN = "neutral")
+  velo = c(FF = "high",    SI = "high",    FC = "high",    SL = "high", ST = "high",
+           CU = "high",    KC = "high",    SV = "high",    CH = "high", FS = "neutral",
+           KN = "neutral"),
+  ivb  = c(FF = "high",    SI = "low",     FC = "neutral", SL = "low",  ST = "low",
+           CU = "low",     KC = "low",     SV = "low",     CH = "low",  FS = "neutral",
+           KN = "neutral"),
+  hb   = c(FF = "high",    SI = "neutral", FC = "low",     SL = "low",  ST = "neutral",
+           CU = "low",     KC = "low",     SV = "low",     CH = "neutral", FS = "neutral",
+           KN = "neutral"),
+  vaa  = c(FF = "high",    SI = "neutral", FC = "neutral", SL = "low",  ST = "low",
+           CU = "neutral", KC = "neutral", SV = "neutral", CH = "low",  FS = "neutral",
+           KN = "neutral"),
+  spin = c(FF = "high",    SI = "neutral", FC = "neutral", SL = "high", ST = "neutral",
+           CU = "neutral", KC = "neutral", SV = "neutral", CH = "neutral", FS = "neutral",
+           KN = "neutral")
 )
 
 
@@ -188,7 +193,9 @@ RESULTS_METRIC_SPEC <- data.frame(
   denom     = c("tbf",   "bbe",   "pa",    "games", "ip",   "ip",   "ip"),
   min_denom = c(10,      8,       10,      1,       2,      2,      2),
   scales    = c(TRUE,    TRUE,    TRUE,    FALSE,   TRUE,   TRUE,   TRUE),
-  direction = c("high",  "low",   "low",   "high",  "low",  "low",  "low"),
+  # As in METRIC_SPEC. IP is workload, not quality, so it takes no color
+  half_n    = c(125,     345,     245,     NA,      225,    155,    75),
+  direction = c("high",  "low",   "low",   NA,      "low",  "low",  "low"),
   stringsAsFactors = FALSE
 )
 
@@ -214,10 +221,10 @@ SEARCH_MAX_ROWS <- 50L
 
 # ---- Percentile fill palettes ------------------------------------------------
 
-# Diverging (blue poor, red plus) for graded metrics; symmetric grey for neutral.
+# Diverging (red poor, green plus) for graded metrics; symmetric orange for neutral, darker is more unusual.
 # Both share the middle stop and are light enough for black text.
-PCTILE_PAL_DIVERGING <- c("#7FA8D6", "#BFD3E8", "#F0F0F0", "#EFC0AE", "#DC8163")
-PCTILE_PAL_NEUTRAL   <- c("#C4C4C4", "#DEDEDE", "#F0F0F0", "#DEDEDE", "#C4C4C4")
+PCTILE_PAL_DIVERGING <- c("#E07A6C", "#EFBDB4", "#F0F0F0", "#BBDBC7", "#6FB58C")
+PCTILE_PAL_NEUTRAL   <- c("#E8922A", "#F5CC8F", "#F0F0F0", "#F5CC8F", "#E8922A")
 
 # Text color for cells with no league reference
 PCTILE_GREY <- "#767676"
@@ -226,13 +233,8 @@ PCTILE_GREY <- "#767676"
 arm_side_sign <- function(p_throws) ifelse(p_throws == "R", 1, -1)
 
 
-# IVB and HB shade by inches from the league average, saturating at this many
-# inches (about the 95th percentile of differences)
-MAGNITUDE_METRICS <- c("ivb", "hb")
-SHAPE_DELTA_SPAN  <- 6
-
-# Stuff+ fill saturates at 100 +/- this
-STUFF_PLUS_SPAN <- 25
+# Shading is full color at this many SDs from average, on every metric
+Z_SPAN <- 2
 
 PCTILE_UNFILLED <- "#FFFFFF"
 

@@ -27,7 +27,8 @@ DATE_MAX <- HALVES$full[2]
 
 DEFAULT_PITCHER <- 702070  # Noah Cameron
 
-STUFF_V2 <- load_stuff_v2()
+STUFF_V2  <- load_stuff_v2()
+STUFF_REF <- stuff_reference(STUFF_V2)
 
 PITCHER_HEIGHTS <- load_pitcher_heights()
 
@@ -157,16 +158,14 @@ ui <- fluidPage(
                          uiOutput("mix_tip")))),
         tabPanel("Characteristics",
                  div(class = "sec",
-                     div(class = "sec-h", "Pitch traits"),
+                     div(class = "sec-h", "What he throws"),
                      gt::gt_output("traits_table"),
-                     # The table drops its footnotes to stay compact, so the colors are explained here
+                     # The table drops its footnotes to stay compact
                      div(class = "sec-note", paste0(
-                       "Red is the end that usually helps that pitch: harder, more spin, more extension, and ride, ",
-                       "drop or run depending on the type. Blue is the other end. On REL HT and REL SIDE, red means ",
-                       "unusual, not better: further from the league average in either direction. HB keeps its raw ",
-                       "sign, so arm side is positive for a righty and negative for a lefty."))),
+                       "HB is arm side positive for a righty, negative for a lefty. ",
+                       "Stuff+ is colored against the same pitch type."))),
                  div(class = "sec",
-                     div(class = "sec-h", "Pitch results"),
+                     div(class = "sec-h", "How it plays"),
                      gt::gt_output("results_table"))),
         tabPanel("Heat Maps",
                  div(class = "sec",
@@ -575,14 +574,16 @@ server <- function(input, output, session) {
     p   <- chars_parts()
     tbl <- traits_tbl(p$tbl)
     traits_gt(tbl, input$hand,
-              ref = resolve_table(tbl, p$denoms, league_ref, p$p_throws, input$hand))
+              ref = resolve_table(tbl, p$denoms, league_ref, p$p_throws, input$hand,
+                                  stuff_ref = STUFF_REF))
   })
 
   output$results_table <- gt::render_gt({
     p   <- chars_parts()
     tbl <- results_tbl(p$tbl)
     results_gt(tbl, input$hand,
-               ref = resolve_table(tbl, p$denoms, league_ref, p$p_throws, input$hand))
+               ref = resolve_table(tbl, p$denoms, league_ref, p$p_throws, input$hand,
+                                  stuff_ref = STUFF_REF))
   })
 
   # ---- Coach sheet ---------------------------------------------------------
@@ -596,7 +597,8 @@ server <- function(input, output, session) {
     content = function(file) {
       d <- pitcher_data(); p <- chars_parts()
       report_pdf(file, d, input$hand, chart_hide(), p$tbl,
-                 resolve_table(p$tbl, p$denoms, league_ref, p$p_throws, input$hand),
+                 resolve_table(p$tbl, p$denoms, league_ref, p$p_throws, input$hand,
+                                  stuff_ref = STUFF_REF),
                  list(name = player_index$display[player_index$pitcher == as.integer(input$pitcher)][1],
                       dates = as.character(input$dates), data_through = DATE_MAX))
     },
@@ -682,8 +684,8 @@ server <- function(input, output, session) {
                 r$support_window[1])) else NULL)
   })
 
-  pctile_bubble <- function(q, faded = FALSE) {
-    col <- pctile_fill(q, "high")
+  # Position is the percentile; color is the same rule as every table
+  pctile_bubble <- function(q, col, faded = FALSE) {
     rgb_val <- grDevices::col2rgb(col)[, 1]
     light <- (0.299 * rgb_val[1] + 0.587 * rgb_val[2] + 0.114 * rgb_val[3]) > 170
     dot_style <- sprintf("left:%.0f%%;background:%s;%s%s", q, col,
@@ -730,7 +732,7 @@ server <- function(input, output, session) {
           div(class = "ctx-pl", lp$label[i]),
           div(class = "ctx-pv", style = if (thin) "color:#999;font-style:italic;" else "", val),
           div(style = "flex:1;",
-              pctile_bubble(raw, faded = thin),
+              pctile_bubble(raw, lp$fill[i], faded = thin),
               div(class = "ctx-pend", style = "justify-content:flex-end;", tags$span(e[2]))))
     }
     tagList(
@@ -739,8 +741,7 @@ server <- function(input, output, session) {
                     sprintf(" \u00b7 %d pitches", n_pitches))),
       lapply(seq_len(nrow(lp)), row),
       div(class = "ctx-note", paste0(
-        "Red is above the league, blue below. A faded trait has too few pitches here ",
-        "to place precisely. Pitches needed: ", floor_text, ".")))
+        "A faded trait has too few pitches here to place precisely. Pitches needed: ", floor_text, ".")))
   })
 
   ctx_arsenal_rows <- reactive({
@@ -769,18 +770,19 @@ server <- function(input, output, session) {
     d <- d[order(-d$pitches), , drop = FALSE]
     tot <- sum(d$pitches, na.rm = TRUE)
 
-    raw_pct <- function(i, m) {
+    ranked <- function(i, m) {
       lp <- league_percentiles(d[i, , drop = FALSE], league_ref, stand = input$hand, metrics = m)
-      if (is.null(lp) || !nrow(lp)) NA_real_ else lp$pctile[1]
+      if (is.null(lp) || !nrow(lp)) list(q = NA_real_, col = PCTILE_UNFILLED)
+      else list(q = pitcher_pct(lp$pctile[1], m), col = lp$fill[1])
     }
     fl <- function(m) METRIC_SPEC$floor[METRIC_SPEC$metric == m]
 
-    bar <- function(q, val, thin) {
-      if (!is.finite(q)) return(div(class = "ctx-cell",
+    bar <- function(r, val, thin) {
+      if (!is.finite(r$q)) return(div(class = "ctx-cell",
         div(class = "ctx-bar-val", style = "color:#bbb;", val)))
       div(class = "ctx-cell",
           div(class = "ctx-bar-val", style = if (thin) "color:#999;font-style:italic;" else "", val),
-          div(class = "ctx-bar", pctile_bubble(q, faded = thin)))
+          div(class = "ctx-bar", pctile_bubble(r$q, r$col, faded = thin)))
     }
 
     header_row <- div(class = "ctx-arow ctx-ahead",
@@ -803,14 +805,14 @@ server <- function(input, output, session) {
           div(class = "ctx-use",
               div(class = "ctx-usebar", style = sprintf("width:%.0fpx;", max(2, u * 0.5))),
               sprintf("%.0f%%", u)),
-          bar(pitcher_pct(raw_pct(i, "whiff_pct"), "whiff_pct"), wv, tw),
-          bar(pitcher_pct(raw_pct(i, "xwoba"), "xwoba"), xv, tx))
+          bar(ranked(i, "whiff_pct"), wv, tw),
+          bar(ranked(i, "xwoba"), xv, tx))
     })
 
     tagList(
       div(class = "ctx-card", header_row, rows),
       div(class = "ctx-note", sprintf(
-        "Percentile vs every %s throwing that pitch, scored so further right and redder is better for him. (n) = sample under the floor.",
+        "Percentile vs every %s throwing that pitch, further right is better for him. Color is paler when there's less data. (n) = sample under the floor.",
         if (identical(ctx_hand(), "R")) "RHP" else "LHP")))
   })
 }

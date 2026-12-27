@@ -180,12 +180,7 @@ results_panel <- function(sc, gl, dates, hand, log_through = NULL, ctx = NULL) {
                                  ", through ", gl$through, ".") else "",
              if (!is.null(log_through)) paste0(" Log file through ", log_through, ".") else "")))
 
-  key <- if (is.null(ctx)) NULL else shiny::tags$div(
-    class = "rp-key",
-    "Red better, blue worse, against the league over these same dates. ",
-    "Unshaded means too small a sample in this window to rank.")
-
-  shiny::tags$div(class = "rp", sc_row, gl_row, key)
+  shiny::tags$div(class = "rp", sc_row, gl_row)
 }
 
 RESULTS_PANEL_CSS <- "
@@ -201,7 +196,6 @@ RESULTS_PANEL_CSS <- "
 .rp-lab { font-size: 10px; font-weight: 700; color: #666; letter-spacing: .06em; }
 .rp-src { font-size: 10px; color: #767676; margin-top: 8px; line-height: 1.35; }
 .rp-none { font-size: 12px; color: #767676; font-style: italic; padding: 4px 0; }
-.rp-key { font-size: 10px; color: #767676; line-height: 1.35; margin-top: 2px; }
 "
 
 
@@ -259,15 +253,17 @@ results_league <- function(ad, gl, dates, hand, fip_const) {
       max(s$min_denom, round(stats::median(dn[is.finite(dn)], na.rm = TRUE) *
                                RESULTS_FLOOR_FRACTION, 1))
     } else s$min_denom
-    v <- df[[s$metric]][is.finite(dn) & dn >= fl]
-    list(values = v[is.finite(v)], floor = fl, n = sum(is.finite(v)))
+    keep <- is.finite(dn) & dn >= fl & is.finite(df[[s$metric]])
+    v <- df[[s$metric]][keep]
+    list(values = v, floor = fl, n = length(v), mean = mean(v),
+         sd = if (length(v) > 1) talent_sd(stats::sd(v), dn[keep], s$half_n) else NA_real_)
   })
   names(out) <- RESULTS_METRIC_SPEC$metric
   out
 }
 
 
-#' Percentile and fill per metric for this pitcher (none below the floor)
+#' Percentile, shrunk z-score and fill per metric for this pitcher (none below the floor)
 results_context <- function(sc, gl, league) {
   # IP is stored as outs
   gl_ip <- if (isTRUE(gl$have)) gl$ip_outs / 3 else NA_real_
@@ -292,8 +288,9 @@ results_context <- function(sc, gl, league) {
     val <- own(s$metric); dn <- own_denom(s$metric)
     ok  <- is.finite(val) && is.finite(dn) && dn >= lg$floor && length(lg$values) > 0
     p   <- if (ok) 100 * mean(lg$values <= val, na.rm = TRUE) else NA_real_
-    data.frame(metric = s$metric, pctile = p, floor = lg$floor, n_league = lg$n,
-               fill = if (ok) pctile_fill(p, s$direction) else PCTILE_UNFILLED,
+    z   <- if (ok && !is.na(s$direction)) shrunk_z(val, lg$mean, lg$sd, dn, s$half_n) else NA_real_
+    data.frame(metric = s$metric, pctile = p, z = z, floor = lg$floor, n_league = lg$n,
+               fill = if (is.finite(z)) z_fill(z, s$direction) else PCTILE_UNFILLED,
                stringsAsFactors = FALSE)
   })
   do.call(rbind, rows)
