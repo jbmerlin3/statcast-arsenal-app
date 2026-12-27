@@ -56,8 +56,10 @@ cat("=== the league side uses the same formulas ===\n")
 for (h in c("All", "R", "L")) {
   L <- results_league(p, gl, c("2026-05-01", "2026-05-11"), h, 3); own <- results_statcast(p, h)
   # A one-pitcher league: his own value is the only one in it, when he clears the 10-PA minimum
-  if (own$tbf >= 10) expect(paste("league K-BB%", h), L$k_bb$values, own$k_bb)
-  expect(paste("league floor counts only", h), L$k_bb$floor, max(10, round(own$tbf * RESULTS_FLOOR_FRACTION, 1)))
+  # All uses his game logs: 16 K and 6 BB in 60 batters. One side counts pitches
+  want <- if (h == "All") list(tbf = 60, k_bb = 100 * 10 / 60) else own
+  if (want$tbf >= 10) expect(paste("league K-BB%", h), L$k_bb$values, want$k_bb)
+  expect(paste("league floor counts only", h), L$k_bb$floor, max(10, round(want$tbf * RESULTS_FLOOR_FRACTION, 1)))
 }
 big <- bind_rows(replicate(4, p, simplify = FALSE))
 for (h in c("R", "L")) expect(paste("league K-BB% follows the side", h),
@@ -140,6 +142,17 @@ suppressWarnings(suppressMessages(testServer(shinyAppDir("."), {
   g <- results_gamelog(game_log_file, id, c("2026-04-01", day), fip_constant(game_log_file))
   expect("the panel's innings and ERA cover the same window",
          vapply(c(g$ip, sprintf("%.2f", g$era)), \(x) grepl(paste0(">", x, "<"), output$results_panel$html, fixed = TRUE), TRUE), c(TRUE, TRUE))
+  shows <- \(x) grepl(paste0(">", x, "<"), output$results_panel$html, fixed = TRUE)
+  one_side <- results_statcast(raw, "L")
+  expect("vs LHH counts pitches", shows(one_side$tbf), TRUE)
+  # 670990 had nine intentional walks, so his two counts can't agree
+  session$setInputs(pitcher = "670990", hand = "All")
+  g2 <- results_gamelog(game_log_file, 670990, c("2026-04-01", day), fip_constant(game_log_file))
+  n2 <- results_statcast(filter(ad, pitcher == 670990, game_date >= "2026-04-01", game_date <= day), "All")$tbf
+  expect("his logs hold more batters than his pitches", g2$tbf > n2, TRUE)
+  expect("both sides together match the MLB game logs", c(shows(g2$tbf), shows(sprintf("%.1f", g2$k_bb))), c(TRUE, TRUE))
+  session$setInputs(pitcher = as.character(id))
+  session$setInputs(hand = "L")
   t <- chars_parts()$tbl
   want <- stuff_for(grades, id, c("2026-04-01", day), "L")
   expect("Characteristics grades that side", t$stuff_plus[match(want$pitch_type, t$pitch_type)], want$stuff_plus)
